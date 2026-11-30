@@ -53,7 +53,7 @@ final class AppsConfigService
         ],
         'equipe.almox' => [
             'rotulo' => 'Equipe · Almoxarifado',
-            'descricao' => 'Pedidos, QR, etiquetas, saldos e confirmação de recebimento.',
+            'descricao' => 'Pedidos, QR, etiquetas, saldos, fechar/separar/trânsito e confirmação de recebimento.',
             'grupo' => 'equipe',
             'depende' => 'equipe',
             'impacto' => [
@@ -62,11 +62,11 @@ final class AppsConfigService
         ],
         'equipe.biblioteca' => [
             'rotulo' => 'Equipe · Biblioteca',
-            'descricao' => 'GET /equipe/biblioteca/emprestimos.',
+            'descricao' => 'Listar, emprestar e devolver obras (/equipe/biblioteca/emprestimos).',
             'grupo' => 'equipe',
             'depende' => 'equipe',
             'impacto' => [
-                'Lista de empréstimos some do app equipe',
+                'Lista e escritas de empréstimos somem do app equipe',
             ],
         ],
         'equipe.contratacoes' => [
@@ -178,11 +178,11 @@ final class AppsConfigService
         ],
         'familia.reunioes' => [
             'rotulo' => 'Família · Reuniões',
-            'descricao' => 'GET /familia/reunioes — convocações de pais/responsáveis.',
+            'descricao' => 'GET /familia/reunioes e POST …/confirmar (RSVP).',
             'grupo' => 'familia',
             'depende' => 'familia',
             'impacto' => [
-                'Agenda de reuniões some da home do app família (SGE - ECO)',
+                'Agenda de reuniões e confirmação de presença somem do app família (SGE-ECO)',
             ],
         ],
         'familia.faltas_excesso' => [
@@ -250,11 +250,11 @@ final class AppsConfigService
         ],
         'professor.conteudos' => [
             'rotulo' => 'Professor · Conteúdos / atividades',
-            'descricao' => 'GET/POST /professor/conteudos.',
+            'descricao' => 'GET/POST /professor/conteudos (+ atualizar/excluir).',
             'grupo' => 'professor',
             'depende' => 'professor',
             'impacto' => [
-                'Aba Conteúdos do SGE - ECO (professor) fica indisponível',
+                'Aba Conteúdos do SGE-ECO (professor) fica indisponível',
             ],
         ],
         'devices' => [
@@ -430,8 +430,14 @@ final class AppsConfigService
         if (preg_match('#^familia/busca-ativa/#', $path)) {
             return 'familia.busca_ativa';
         }
+        if (preg_match('#^familia/reunioes(?:/|$)#', $path)) {
+            return 'familia.reunioes';
+        }
         if (str_starts_with($path, 'familia')) {
             return 'familia';
+        }
+        if (preg_match('#^professor/conteudos(?:/|$)#', $path)) {
+            return 'professor.conteudos';
         }
         if (str_starts_with($path, 'professor')) {
             return 'professor';

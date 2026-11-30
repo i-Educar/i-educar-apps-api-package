@@ -156,8 +156,39 @@ class AppsProfessorController
         ]);
 
         $result = $extras->criarConteudo($request->user(), $payload);
+        if (($result['code'] ?? '') === 'turma_fora_do_escopo') {
+            return response()->json($result, 403);
+        }
 
-        return response()->json($result, ($result['ok'] ?? false) ? 201 : 202);
+        return response()->json($result, ($result['ok'] ?? false) ? 201 : 422);
+    }
+
+    public function atualizarConteudo(Request $request, int $id, MobileExtrasService $extras): JsonResponse
+    {
+        $payload = $request->validate([
+            'turma_id' => 'nullable|integer',
+            'titulo' => 'nullable|string|max:255',
+            'tipo' => 'nullable|string|max:32',
+            'data' => 'nullable|date_format:Y-m-d',
+            'descricao' => 'nullable|string|max:5000',
+        ]);
+
+        $result = $extras->atualizarConteudo($request->user(), $id, $payload);
+        $status = match ($result['code'] ?? '') {
+            'not_found' => 404,
+            'turma_fora_do_escopo' => 403,
+            default => ($result['ok'] ?? false) ? 200 : 422,
+        };
+
+        return response()->json($result, $status);
+    }
+
+    public function excluirConteudo(int $id, Request $request, MobileExtrasService $extras): JsonResponse
+    {
+        $result = $extras->excluirConteudo($request->user(), $id);
+        $status = ($result['code'] ?? '') === 'not_found' ? 404 : (($result['ok'] ?? false) ? 200 : 422);
+
+        return response()->json($result, $status);
     }
 
     /** @param array{itens?:list<array<string,mixed>>} $result */

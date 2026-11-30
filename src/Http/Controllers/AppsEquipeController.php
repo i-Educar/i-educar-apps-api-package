@@ -130,6 +130,62 @@ class AppsEquipeController
         ]);
     }
 
+    public function almoxFechar(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
+    {
+        $userId = $request->user()?->getKey();
+        if (! $userId) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxFechar($id, (int) $userId);
+
+        return $this->jsonOperacao($out);
+    }
+
+    public function almoxMarcarSeparado(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
+    {
+        $userId = $request->user()?->getKey();
+        if (! $userId) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxMarcarSeparado($id, (int) $userId);
+
+        return $this->jsonOperacao($out);
+    }
+
+    public function almoxMarcarEmTransito(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
+    {
+        $userId = $request->user()?->getKey();
+        if (! $userId) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxMarcarEmTransito($id, (int) $userId);
+
+        return $this->jsonOperacao($out);
+    }
+
+    public function bibliotecaEmprestar(Request $request, EquipeOperacaoService $svc): JsonResponse
+    {
+        $data = $request->validate([
+            'obra_id' => 'required|integer|min:1',
+            'leitor' => 'required|string|max:180',
+            'dias' => 'nullable|integer|min:1|max:60',
+        ]);
+        $out = $svc->bibliotecaEmprestar(
+            (int) $data['obra_id'],
+            (string) $data['leitor'],
+            isset($data['dias']) ? (int) $data['dias'] : 7,
+        );
+
+        return $this->jsonOperacao($out, 201);
+    }
+
+    public function bibliotecaDevolver(int $id, EquipeOperacaoService $svc): JsonResponse
+    {
+        $out = $svc->bibliotecaDevolver($id);
+
+        return $this->jsonOperacao($out);
+    }
+
     public function contratacoesProcessos(EquipeOperacaoService $svc): JsonResponse
     {
         $data = $svc->contratacoesProcessos();
@@ -139,5 +195,25 @@ class AppsEquipeController
             'data' => $data,
             'meta' => ['total' => count($data)],
         ]);
+    }
+
+    /**
+     * @param  array{ok:bool,message?:string,code?:string}  $out
+     */
+    private function jsonOperacao(array $out, int $okStatus = 200): JsonResponse
+    {
+        if (empty($out['ok'])) {
+            $code = (string) ($out['code'] ?? 'operacao_erro');
+            $status = match ($code) {
+                'nao_autenticado' => 401,
+                'sem_permissao_etapa', 'sem_permissao_entrega' => 403,
+                'modulo_ausente', 'not_found' => 404,
+                default => 422,
+            };
+
+            return response()->json($out + ['code' => $code], $status);
+        }
+
+        return response()->json(['escopo' => 'equipe'] + $out, $okStatus);
     }
 }

@@ -15,7 +15,7 @@ Este documento descreve **o que é usado**, **para que serve cada tela de TI** e
 |-----|-------------|----------|
 | `/apps-api/configuracao` | Admin SME (`ExigeAdminApps`) | **Controle**: ligar/desligar a Apps API, exigir login, TTL do token Sanctum, mensagem de suspensão e **features** (perfis e funções granulares). |
 | `/apps-api/funcoes` | Admin SME | **Qualificação**: inventário do contrato real (método, path, auth, escopo, PII, feature, status Disponível/Indisponível). Filtrar por grupo ou só indisponíveis. |
-| `/apps-api/governanca` | Admin / institucional / escolar (`ExigeGovernancaApps`) | **Operação**: quem usa o app (sessões), tokens, suspender/reativar, bloquear município, auditoria. |
+| `/apps-api/governanca` | Admin / institucional / escolar (`ExigeGovernancaApps`) | **Operação ERP**: KPIs, interruptor municipal, sessões ativas, pessoas, tokens, dispositivos, suspensos e auditoria. |
 
 Fluxo recomendado de TI:
 
@@ -74,6 +74,7 @@ Legenda de maturidade no app:
 | GET | `/familia/filhos/{aluno}/notas` | `familia.notas` | Detalhe do aluno |
 | GET | `/familia/filhos/{aluno}/faltas-excesso` | `familia.faltas_excesso` | Detalhe / alerta |
 | GET | `/familia/reunioes` | `familia.reunioes` | **UI dedicada** (Início) |
+| POST | `/familia/reunioes/{id}/confirmar` | `familia.reunioes` | RSVP na home (Confirmar) |
 | GET | `/familia/cardapio` | `familia.cardapio` | Hub módulo |
 | GET | `/familia/fila` | `familia.fila` | Hub módulo |
 | GET | `/familia/transporte` | `familia.transporte` | Hub módulo |
@@ -91,6 +92,8 @@ Legenda de maturidade no app:
 | POST | `/professor/notas` | `professor.lancamentos` | Operações da turma |
 | POST | `/professor/sync` | `professor.lancamentos` | Sync offline (API) |
 | GET/POST | `/professor/conteudos` | `professor.conteudos` | **UI dedicada** (aba) |
+| POST | `/professor/conteudos/{id}` | `professor.conteudos` | Editar (toque no item) |
+| POST | `/professor/conteudos/{id}/excluir` | `professor.conteudos` | Excluir |
 | GET | `/professor/horario` | `professor.horario` | Hub módulo |
 | GET | `/professor/eventos` | `professor.eventos` | Hub módulo |
 | GET | `/professor/historico-funcional` | `professor.historico` | Hub módulo |
@@ -105,9 +108,14 @@ Legenda de maturidade no app:
 | GET | `/equipe/almox/pedidos/{id}/qr` | `equipe.almox` | Hub |
 | GET | `/equipe/almox/pedidos/{id}/etiquetas` | `equipe.almox` | Hub |
 | POST | `/equipe/almox/confirmar` | `equipe.almox` | **UI** QR |
-| POST | `/equipe/almox/pedidos/{id}/assinar` | `equipe.almox` | Hub |
+| POST | `/equipe/almox/pedidos/{id}/assinar` | `equipe.almox` | Detalhe do pedido |
+| POST | `/equipe/almox/pedidos/{id}/fechar` | `equipe.almox` | Detalhe — fechar/solicitar |
+| POST | `/equipe/almox/pedidos/{id}/separado` | `equipe.almox` | Detalhe — marcar separado |
+| POST | `/equipe/almox/pedidos/{id}/em-transito` | `equipe.almox` | Detalhe — em trânsito |
 | GET | `/equipe/almox/saldos` | `equipe.almox` | Hub |
-| GET | `/equipe/biblioteca/emprestimos` | `equipe.biblioteca` | Hub |
+| GET | `/equipe/biblioteca/emprestimos` | `equipe.biblioteca` | **UI** + hub |
+| POST | `/equipe/biblioteca/emprestimos` | `equipe.biblioteca` | Emprestar obra |
+| POST | `/equipe/biblioteca/emprestimos/{id}/devolver` | `equipe.biblioteca` | Devolver |
 | GET | `/equipe/contratacoes/processos` | `equipe.contratacoes` | Hub |
 
 ### 3.5 Admin (SME no app)
@@ -141,7 +149,7 @@ Legenda de maturidade no app:
 | Área | Situação | Necessidade |
 |------|----------|-------------|
 | Telas família (cardápio, fila, etc.) | Hub genérico (JSON) | Telas dedicadas quando o domínio estiver maduro |
-| Equipe além do almox | Biblioteca/ACT só no hub | UI operacional se a SME priorizar |
+| Equipe ACT | Processos só no hub | UI operacional se a SME priorizar |
 | Push FCM real | `POST /devices` com token debug | Firebase + notificações |
 | Offline professor | `POST /sync` na API | Fila local + reconciliação na UI |
 | Logout-all | API existe | Botão “sair de todos os aparelhos” (Governança já revoga) |
@@ -176,7 +184,7 @@ Use junto com `/apps-api/funcoes` e `/apps-api/governanca`.
 | Rotas web TI | `packages/.../routes/web.php` |
 | Catálogo = verdade | `src/Support/AppsApiCatalogo.php` |
 | Features / impacto | `src/Services/AppsConfigService.php` (`FEATURES_META`) |
-| Views Config / Funções | `resources/views/config.blade.php`, `funcoes.blade.php` |
+| Views Config / Funções / Governança | `resources/views/config.blade.php`, `funcoes.blade.php`, `governanca.blade.php` |
 | Menus app | `apps/ieducar-mobile/lib/core/profile_modules.dart` |
 | Nome do app | `apps/ieducar-mobile/lib/core/brand.dart` → **SGE - ECO** |
 

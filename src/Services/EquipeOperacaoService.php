@@ -317,6 +317,192 @@ final class EquipeOperacaoService
         return $out;
     }
 
+    /** @return array{ok:bool,message:string,pedido_id?:int,code?:string} */
+    public function almoxFechar(int $pedidoId, int $usuarioId): array
+    {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
+        }
+        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
+            return ['ok' => false, 'message' => 'Sem permissão para fechar/solicitar pedido', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        }
+        try {
+            \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::fechar($pedidoId);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+        }
+
+        return ['ok' => true, 'message' => 'Pedido fechado/solicitado', 'pedido_id' => $pedidoId];
+    }
+
+    /** @return array{ok:bool,message:string,pedido_id?:int,code?:string} */
+    public function almoxMarcarSeparado(int $pedidoId, int $usuarioId): array
+    {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
+        }
+        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'separacao')) {
+            return ['ok' => false, 'message' => 'Sem permissão para separação', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        }
+        $user = \App\User::query()->find($usuarioId);
+        $nome = $user ? (string) ($user->name ?? $user->login ?? 'Operador') : 'Operador';
+        try {
+            \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::marcarSeparado($pedidoId, $nome);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+        }
+
+        return ['ok' => true, 'message' => 'Pedido marcado como separado', 'pedido_id' => $pedidoId];
+    }
+
+    /** @return array{ok:bool,message:string,pedido_id?:int,code?:string} */
+    public function almoxMarcarEmTransito(int $pedidoId, int $usuarioId): array
+    {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
+        }
+        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'entrega')) {
+            return ['ok' => false, 'message' => 'Sem permissão para marcar em trânsito', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        }
+        try {
+            \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::marcarEmTransito($pedidoId);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+        }
+
+        return ['ok' => true, 'message' => 'Pedido em trânsito', 'pedido_id' => $pedidoId];
+    }
+
+    /**
+     * @return array{ok:bool,message:string,id?:int,code?:string}
+     */
+    public function bibliotecaDevolver(int $emprestimoId): array
+    {
+        $tabela = $this->bibliotecaTabela();
+        if ($tabela === null) {
+            return ['ok' => false, 'message' => 'Schema biblioteca ausente', 'code' => 'modulo_ausente'];
+        }
+        try {
+            DB::transaction(function () use ($tabela, $emprestimoId): void {
+                $empRow = DB::table($tabela)->where('id', $emprestimoId)->lockForUpdate()->first();
+                if ($empRow === null || (string) $empRow->tipo !== 'emprestimo') {
+                    throw new \RuntimeException('Empréstimo não encontrado.');
+                }
+                $p = is_string($empRow->payload ?? null) ? (json_decode((string) $empRow->payload, true) ?: []) : (array) ($empRow->payload ?? []);
+                if (! empty($p['devolvido_em'])) {
+                    throw new \RuntimeException('Este empréstimo já foi devolvido.');
+                }
+                $p['devolvido_em'] = date('Y-m-d');
+                DB::table($tabela)->where('id', $emprestimoId)->update([
+                    'payload' => json_encode($p, JSON_UNESCAPED_UNICODE),
+                ]);
+                $obraId = (int) ($p['obra_id'] ?? 0);
+                if ($obraId > 0) {
+                    $obraRow = DB::table($tabela)->where('id', $obraId)->lockForUpdate()->first();
+                    if ($obraRow !== null && (string) $obraRow->tipo === 'acervo') {
+                        $op = is_string($obraRow->payload ?? null) ? (json_decode((string) $obraRow->payload, true) ?: []) : (array) ($obraRow->payload ?? []);
+                        $exemplares = max(0, (int) ($op['exemplares'] ?? 0));
+                        $disponiveis = max(0, (int) ($op['disponiveis'] ?? 0));
+                        $op['disponiveis'] = min($exemplares, $disponiveis + 1);
+                        $op['exemplares'] = $exemplares;
+                        DB::table($tabela)->where('id', $obraId)->update([
+                            'payload' => json_encode($op, JSON_UNESCAPED_UNICODE),
+                        ]);
+                    }
+                }
+            });
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'id' => $emprestimoId];
+        }
+
+        return ['ok' => true, 'message' => 'Devolução registrada', 'id' => $emprestimoId];
+    }
+
+    /**
+     * Empréstimo simplificado para o app (obra_id + leitor texto).
+     *
+     * @return array{ok:bool,message:string,id?:int,code?:string}
+     */
+    public function bibliotecaEmprestar(int $obraId, string $leitor, int $dias = 7): array
+    {
+        $tabela = $this->bibliotecaTabela();
+        if ($tabela === null) {
+            return ['ok' => false, 'message' => 'Schema biblioteca ausente', 'code' => 'modulo_ausente'];
+        }
+        $leitor = trim($leitor);
+        if ($obraId < 1 || $leitor === '') {
+            return ['ok' => false, 'message' => 'obra_id e leitor são obrigatórios', 'code' => 'validacao'];
+        }
+        $dias = max(1, min(60, $dias));
+        $empId = 0;
+        try {
+            DB::transaction(function () use ($tabela, $obraId, $leitor, $dias, &$empId): void {
+                $row = DB::table($tabela)->where('id', $obraId)->lockForUpdate()->first();
+                if ($row === null || (string) $row->tipo !== 'acervo') {
+                    throw new \RuntimeException('Obra do acervo não encontrada.');
+                }
+                $p = is_string($row->payload ?? null) ? (json_decode((string) $row->payload, true) ?: []) : (array) ($row->payload ?? []);
+                $exemplares = max(0, (int) ($p['exemplares'] ?? 0));
+                $disponiveis = max(0, (int) ($p['disponiveis'] ?? $exemplares));
+                if ($disponiveis < 1 && $exemplares > 0) {
+                    throw new \RuntimeException('Sem exemplar disponível.');
+                }
+                if ($exemplares > 0) {
+                    $p['disponiveis'] = max(0, $disponiveis - 1);
+                    $p['exemplares'] = $exemplares;
+                    DB::table($tabela)->where('id', $obraId)->update([
+                        'payload' => json_encode($p, JSON_UNESCAPED_UNICODE),
+                    ]);
+                }
+                $tituloObra = (string) ($p['titulo'] ?? $row->titulo ?? 'Obra');
+                $payloadEmp = [
+                    'obra_id' => $obraId,
+                    'obra' => $tituloObra,
+                    'titulo' => $tituloObra,
+                    'leitor' => $leitor,
+                    'emprestado_em' => date('Y-m-d'),
+                    'devolucao_prevista' => date('Y-m-d', strtotime("+{$dias} days")),
+                    'devolvido_em' => null,
+                    'origem' => 'apps-api',
+                ];
+                $empId = (int) DB::table($tabela)->insertGetId([
+                    'tipo' => 'emprestimo',
+                    'titulo' => mb_substr($tituloObra, 0, 180),
+                    'meta' => $leitor,
+                    'payload' => json_encode($payloadEmp, JSON_UNESCAPED_UNICODE),
+                    'created_at' => now(),
+                ]);
+            });
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+
+        return ['ok' => true, 'message' => 'Empréstimo registrado', 'id' => $empId];
+    }
+
+    private function usuarioPodeOperarAlmox(int $usuarioId, string $etapa): bool
+    {
+        if (! class_exists(\App\User::class)
+            || ! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::class)) {
+            return $usuarioId > 0;
+        }
+        $user = \App\User::query()->find($usuarioId);
+
+        return $user instanceof \App\User
+            && \iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::podeAssinar($user, $etapa);
+    }
+
+    private function bibliotecaTabela(): ?string
+    {
+        foreach (['biblioteca_escolar.poc_registro', 'biblioteca.poc_registro'] as $cand) {
+            if (Schema::hasTable($cand)) {
+                return $cand;
+            }
+        }
+
+        return null;
+    }
+
     private function temSchema(string $schema): bool
     {
         try {

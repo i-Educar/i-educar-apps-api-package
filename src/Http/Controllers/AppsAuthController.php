@@ -38,6 +38,20 @@ class AppsAuthController
             ];
         }
 
+        $versoes = null;
+        if (class_exists(\iEducar\Packages\BuritiLagunaAmbiente\Support\EcossistemaVersao::class)) {
+            $resumo = \iEducar\Packages\BuritiLagunaAmbiente\Support\EcossistemaVersao::resumo();
+            $versoes = [
+                'ecossistema' => $resumo['ecossistema'],
+                'codinome' => $resumo['codinome'],
+                'ieducar' => $resumo['ieducar'],
+                'php' => $resumo['php'],
+                'laravel' => $resumo['laravel'],
+                'postgresql' => $resumo['postgresql'],
+                'nginx' => $resumo['nginx'],
+            ];
+        }
+
         return response()->json([
             'apps_habilitados' => $this->gov->appsHabilitados(),
             'require_login' => (bool) config('apps-api.require_login', true),
@@ -46,6 +60,8 @@ class AppsAuthController
             'perfis' => $perfis,
             'features' => $this->config->estadoAtual()['features'],
             'indisponiveis' => $indisponiveis,
+            'versoes' => $versoes,
+            'ecossistema' => $versoes['ecossistema'] ?? (string) config('ecossistema.versao', '3.0'),
         ]);
     }
 

@@ -106,6 +106,20 @@ class AppsFamiliaController
         return response()->json($extras->reunioes($request->user()));
     }
 
+    public function confirmarReuniao(Request $request, int $id, MobileExtrasService $extras): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => 'nullable|string|in:confirmado,recusado,talvez',
+        ]);
+        $result = $extras->confirmarReuniao(
+            $request->user(),
+            $id,
+            (string) ($data['status'] ?? 'confirmado'),
+        );
+
+        return response()->json($result, ($result['ok'] ?? false) ? 200 : 422);
+    }
+
     public function faltasExcesso(Request $request, int $aluno, MobileExtrasService $extras): JsonResponse
     {
         $limite = (int) $request->query('limite', 15);

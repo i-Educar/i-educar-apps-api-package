@@ -45,6 +45,7 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::get('filhos/{aluno}/faltas-excesso', [AppsFamiliaController::class, 'faltasExcesso']);
                 Route::get('filhos/{aluno}/busca-ativa/alertas', [AppsBuscaAtivaController::class, 'alertasAluno']);
                 Route::get('reunioes', [AppsFamiliaController::class, 'reunioes']);
+                Route::post('reunioes/{id}/confirmar', [AppsFamiliaController::class, 'confirmarReuniao'])->whereNumber('id');
                 Route::get('uniforme', [AppsFamiliaController::class, 'uniforme']);
                 Route::get('atendimentos', [AppsFamiliaController::class, 'atendimentos']);
                 Route::get('biblioteca', [AppsFamiliaController::class, 'biblioteca']);
@@ -63,6 +64,8 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::get('eventos', [AppsProfessorController::class, 'eventos']);
                 Route::get('conteudos', [AppsProfessorController::class, 'conteudos']);
                 Route::post('conteudos', [AppsProfessorController::class, 'criarConteudo']);
+                Route::post('conteudos/{id}', [AppsProfessorController::class, 'atualizarConteudo'])->whereNumber('id');
+                Route::post('conteudos/{id}/excluir', [AppsProfessorController::class, 'excluirConteudo'])->whereNumber('id');
             });
 
             Route::middleware(EnsureAppsPerfil::class.':equipe')->prefix('equipe')->group(function (): void {
@@ -73,8 +76,13 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::get('almox/pedidos/{id}/etiquetas', [AppsEquipeController::class, 'almoxEtiquetas'])->whereNumber('id');
                 Route::post('almox/confirmar', [AppsEquipeController::class, 'almoxConfirmar']);
                 Route::post('almox/pedidos/{id}/assinar', [AppsEquipeController::class, 'almoxAssinar'])->whereNumber('id');
+                Route::post('almox/pedidos/{id}/fechar', [AppsEquipeController::class, 'almoxFechar'])->whereNumber('id');
+                Route::post('almox/pedidos/{id}/separado', [AppsEquipeController::class, 'almoxMarcarSeparado'])->whereNumber('id');
+                Route::post('almox/pedidos/{id}/em-transito', [AppsEquipeController::class, 'almoxMarcarEmTransito'])->whereNumber('id');
                 Route::get('almox/saldos', [AppsEquipeController::class, 'almoxSaldos']);
                 Route::get('biblioteca/emprestimos', [AppsEquipeController::class, 'bibliotecaEmprestimos']);
+                Route::post('biblioteca/emprestimos', [AppsEquipeController::class, 'bibliotecaEmprestar']);
+                Route::post('biblioteca/emprestimos/{id}/devolver', [AppsEquipeController::class, 'bibliotecaDevolver'])->whereNumber('id');
                 Route::get('contratacoes/processos', [AppsEquipeController::class, 'contratacoesProcessos']);
             });
 
