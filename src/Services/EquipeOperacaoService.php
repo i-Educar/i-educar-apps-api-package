@@ -45,11 +45,20 @@ final class EquipeOperacaoService
         }
         $out = [];
         foreach (\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PocRegistro::listar('pedido', $limite) as $r) {
-            $p = $r['payload'] ?? [];
+            $p = is_array($r['payload'] ?? null) ? $r['payload'] : [];
+            $status = (string) ($p['status'] ?? '');
+            $rotulo = class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)
+                ? \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::rotuloStatus($status, $p)
+                : $status;
+            $norm = class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)
+                ? \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::normalizarStatus($status)
+                : $status;
             $out[] = [
                 'id' => (int) $r['id'],
                 'escola' => (string) ($p['escola'] ?? '—'),
-                'status' => (string) ($p['status'] ?? ''),
+                'status' => $status,
+                'status_rotulo' => $rotulo,
+                'aberto' => $norm !== 'conferido',
                 'itens' => count($p['itens'] ?? []),
                 'setor' => (string) ($p['setor'] ?? ''),
                 'solicitante' => (string) ($p['solicitante'] ?? ''),
