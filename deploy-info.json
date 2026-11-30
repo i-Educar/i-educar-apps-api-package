@@ -1,9 +1,9 @@
 {
   "package": "i-educar-apps-api-package",
   "composer": "buriti/i-educar-apps-api-package",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "sha": "pending",
   "full_sha": "pending",
-  "deployed_at": "2026-11-30T11:46:09Z",
+  "deployed_at": "2026-11-30T12:27:01Z",
   "source": "github-actions"
 }
