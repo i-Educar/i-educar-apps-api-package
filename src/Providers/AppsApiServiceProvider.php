@@ -6,6 +6,7 @@ use App\Support\PublicModuleRegistry;
 use iEducar\Packages\BuritiAppsApi\Console\BloquearMunicipioCommand;
 use iEducar\Packages\BuritiAppsApi\Console\LiberarMunicipioCommand;
 use iEducar\Packages\BuritiAppsApi\Console\ReativarUsuarioCommand;
+use iEducar\Packages\BuritiAppsApi\Console\SimularNotificacaoCommand;
 use iEducar\Packages\BuritiAppsApi\Console\SuspenderUsuarioCommand;
 use iEducar\Packages\BuritiAppsApi\Http\Middleware\EnsureAppsApiEnabled;
 use iEducar\Packages\BuritiAppsApi\Http\Middleware\EnsureAppsFeature;
@@ -46,6 +47,7 @@ class AppsApiServiceProvider extends ServiceProvider
             ReativarUsuarioCommand::class,
             BloquearMunicipioCommand::class,
             LiberarMunicipioCommand::class,
+            SimularNotificacaoCommand::class,
         ]);
     }
 

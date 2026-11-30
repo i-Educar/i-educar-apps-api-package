@@ -27,6 +27,49 @@ class AppsEquipeController
         ]);
     }
 
+    public function almoxAbrir(Request $request, EquipeOperacaoService $svc): JsonResponse
+    {
+        $data = $request->validate([
+            'escola' => 'required|string|min:2|max:180',
+            'setor' => 'nullable|string|max:120',
+            'solicitante' => 'nullable|string|max:180',
+        ]);
+        $userId = $request->user()?->getKey();
+        if (! $userId) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxAbrirCarrinho(
+            (int) $userId,
+            (string) $data['escola'],
+            isset($data['setor']) ? (string) $data['setor'] : null,
+            isset($data['solicitante']) ? (string) $data['solicitante'] : null,
+        );
+
+        return $this->jsonOperacao($out, 201);
+    }
+
+    public function almoxAdicionarItem(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
+    {
+        $data = $request->validate([
+            'titulo' => 'required|string|min:1|max:180',
+            'quantidade' => 'nullable|integer|min:1|max:9999',
+            'sku' => 'nullable|string|max:64',
+        ]);
+        $userId = $request->user()?->getKey();
+        if (! $userId) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxAdicionarItem(
+            $id,
+            (int) $userId,
+            (string) $data['titulo'],
+            isset($data['quantidade']) ? (int) $data['quantidade'] : 1,
+            isset($data['sku']) ? (string) $data['sku'] : null,
+        );
+
+        return $this->jsonOperacao($out);
+    }
+
     public function almoxPedido(int $id, EquipeOperacaoService $svc): JsonResponse
     {
         $pedido = $svc->almoxPedido($id);

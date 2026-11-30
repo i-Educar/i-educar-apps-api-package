@@ -317,6 +317,85 @@ final class EquipeOperacaoService
         return $out;
     }
 
+    /**
+     * Abre carrinho (pedido em status carrinho) para a equipe.
+     *
+     * @return array{ok:bool,message:string,pedido_id?:int,pedido?:array<string,mixed>,code?:string}
+     */
+    public function almoxAbrirCarrinho(
+        int $usuarioId,
+        string $escola,
+        ?string $setor = null,
+        ?string $solicitante = null,
+    ): array {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente'];
+        }
+        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
+            return ['ok' => false, 'message' => 'Sem permissão para abrir carrinho', 'code' => 'sem_permissao_etapa'];
+        }
+        $user = \App\User::query()->find($usuarioId);
+        $nome = $solicitante !== null && trim($solicitante) !== ''
+            ? trim($solicitante)
+            : ($user ? (string) ($user->name ?? $user->login ?? 'Equipe') : 'Equipe');
+        try {
+            $aberto = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::abrir(
+                $escola,
+                $nome,
+                $usuarioId,
+                $setor,
+            );
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage()];
+        }
+        $id = (int) ($aberto['id'] ?? 0);
+        $pedido = $this->almoxPedido($id);
+
+        return [
+            'ok' => true,
+            'message' => 'Carrinho #'.$id.' aberto',
+            'pedido_id' => $id,
+            'pedido' => $pedido,
+        ];
+    }
+
+    /**
+     * Inclui item no carrinho aberto.
+     *
+     * @return array{ok:bool,message:string,pedido_id?:int,pedido?:array<string,mixed>,code?:string}
+     */
+    public function almoxAdicionarItem(
+        int $pedidoId,
+        int $usuarioId,
+        string $titulo,
+        int $quantidade = 1,
+        ?string $sku = null,
+    ): array {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente'];
+        }
+        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
+            return ['ok' => false, 'message' => 'Sem permissão para editar carrinho', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        }
+        try {
+            \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::adicionarItem(
+                $pedidoId,
+                (string) ($sku ?? ''),
+                $titulo,
+                max(1, $quantidade),
+            );
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+        }
+
+        return [
+            'ok' => true,
+            'message' => 'Item adicionado ao carrinho',
+            'pedido_id' => $pedidoId,
+            'pedido' => $this->almoxPedido($pedidoId),
+        ];
+    }
+
     /** @return array{ok:bool,message:string,pedido_id?:int,code?:string} */
     public function almoxFechar(int $pedidoId, int $usuarioId): array
     {

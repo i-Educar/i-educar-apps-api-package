@@ -71,9 +71,11 @@ Route::prefix('api/apps/v1')->group(function (): void {
             Route::middleware(EnsureAppsPerfil::class.':equipe')->prefix('equipe')->group(function (): void {
                 Route::get('painel', [AppsEquipeController::class, 'painel']);
                 Route::get('almox/pedidos', [AppsEquipeController::class, 'almoxPedidos']);
+                Route::post('almox/pedidos', [AppsEquipeController::class, 'almoxAbrir']);
                 Route::get('almox/pedidos/{id}', [AppsEquipeController::class, 'almoxPedido'])->whereNumber('id');
                 Route::get('almox/pedidos/{id}/qr', [AppsEquipeController::class, 'almoxQr'])->whereNumber('id');
                 Route::get('almox/pedidos/{id}/etiquetas', [AppsEquipeController::class, 'almoxEtiquetas'])->whereNumber('id');
+                Route::post('almox/pedidos/{id}/itens', [AppsEquipeController::class, 'almoxAdicionarItem'])->whereNumber('id');
                 Route::post('almox/confirmar', [AppsEquipeController::class, 'almoxConfirmar']);
                 Route::post('almox/pedidos/{id}/assinar', [AppsEquipeController::class, 'almoxAssinar'])->whereNumber('id');
                 Route::post('almox/pedidos/{id}/fechar', [AppsEquipeController::class, 'almoxFechar'])->whereNumber('id');
@@ -95,6 +97,7 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::post('usuarios/{usuario}/reativar', [AppsAdminController::class, 'reativarUsuario']);
                 Route::post('municipio/bloquear', [AppsAdminController::class, 'bloquearMunicipio']);
                 Route::post('municipio/liberar', [AppsAdminController::class, 'liberarMunicipio']);
+                Route::post('notificacoes/simular', [AppsAdminController::class, 'simularNotificacao']);
             });
         });
     });

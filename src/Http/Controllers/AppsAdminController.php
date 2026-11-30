@@ -2,12 +2,15 @@
 
 namespace iEducar\Packages\BuritiAppsApi\Http\Controllers;
 
+use App\Models\Notification;
+use App\Models\NotificationType;
 use App\User;
 use iEducar\Packages\BuritiAppsApi\Services\AppsGovernancaService;
 use iEducar\Packages\BuritiAppsApi\Services\AppsMonitorService;
 use iEducar\Packages\BuritiAppsApi\Services\AppsUsuarioEscopoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Throwable;
 
 class AppsAdminController
 {
@@ -144,6 +147,48 @@ class AppsAdminController
         return response()->json([
             'data' => $this->monitor->historicoBloqueios($limite),
         ]);
+    }
+
+    /** Simula notificação na caixa do painel do admin autenticado (produção). */
+    public function simularNotificacao(Request $request): JsonResponse
+    {
+        /** @var User $ator */
+        $ator = $request->user();
+        if (! $this->exigeAdmin($ator)) {
+            return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
+        }
+
+        $data = $request->validate([
+            'texto' => 'nullable|string|max:500',
+        ]);
+        $texto = trim((string) ($data['texto'] ?? ''));
+        if ($texto === '') {
+            $texto = '[SGE-ECO] Simulação: fluxos do app (carrinho almox, inserts e módulos) disponíveis no Ecossistema 3.0.';
+        }
+
+        try {
+            $n = Notification::query()->create([
+                'text' => $texto,
+                'link' => '/apps-api/governanca',
+                'read_at' => null,
+                'user_id' => (int) $ator->getKey(),
+                'type_id' => NotificationType::OTHER,
+            ]);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'code' => 'notif_erro',
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'Notificação criada',
+            'id' => (int) $n->getKey(),
+            'texto' => $texto,
+            'url_painel' => url('/notificacoes'),
+        ], 201);
     }
 
     private function exigeAdmin(User $ator): bool
