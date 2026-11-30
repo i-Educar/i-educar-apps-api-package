@@ -4,6 +4,7 @@ use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsAdminController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsAuthController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsBuscaAtivaController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsCatalogoController;
+use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsDeviceController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsEquipeController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsFamiliaController;
 use iEducar\Packages\BuritiAppsApi\Http\Controllers\AppsProfessorController;
@@ -26,11 +27,13 @@ Route::prefix('api/apps/v1')->group(function (): void {
         Route::middleware(['auth:sanctum', EnsureAppsUserActive::class, EnsureAppsFeature::class])->group(function (): void {
             Route::post('auth/logout', [AppsAuthController::class, 'logout']);
             Route::post('auth/logout-all', [AppsAuthController::class, 'logoutAll']);
+            Route::post('auth/trocar-perfil', [AppsAuthController::class, 'trocarPerfil']);
             Route::get('auth/me', [AppsAuthController::class, 'me']);
 
             Route::get('catalogo', [AppsCatalogoController::class, 'index']);
             Route::get('exportacao/formatos', [AppsCatalogoController::class, 'formatos']);
             Route::get('diario/status', [AppsCatalogoController::class, 'diario']);
+            Route::post('devices', [AppsDeviceController::class, 'register']);
 
             Route::middleware(EnsureAppsPerfil::class.':familia')->prefix('familia')->group(function (): void {
                 Route::get('cardapio', [AppsFamiliaController::class, 'cardapio']);
@@ -39,7 +42,9 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::get('filhos', [AppsFamiliaController::class, 'filhos']);
                 Route::get('filhos/{aluno}/frequencia', [AppsFamiliaController::class, 'frequencia']);
                 Route::get('filhos/{aluno}/notas', [AppsFamiliaController::class, 'notas']);
+                Route::get('filhos/{aluno}/faltas-excesso', [AppsFamiliaController::class, 'faltasExcesso']);
                 Route::get('filhos/{aluno}/busca-ativa/alertas', [AppsBuscaAtivaController::class, 'alertasAluno']);
+                Route::get('reunioes', [AppsFamiliaController::class, 'reunioes']);
                 Route::get('uniforme', [AppsFamiliaController::class, 'uniforme']);
                 Route::get('atendimentos', [AppsFamiliaController::class, 'atendimentos']);
                 Route::get('biblioteca', [AppsFamiliaController::class, 'biblioteca']);
@@ -56,6 +61,8 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::post('notas', [AppsProfessorController::class, 'notas']);
                 Route::get('horario', [AppsProfessorController::class, 'horario']);
                 Route::get('eventos', [AppsProfessorController::class, 'eventos']);
+                Route::get('conteudos', [AppsProfessorController::class, 'conteudos']);
+                Route::post('conteudos', [AppsProfessorController::class, 'criarConteudo']);
             });
 
             Route::middleware(EnsureAppsPerfil::class.':equipe')->prefix('equipe')->group(function (): void {
@@ -73,6 +80,9 @@ Route::prefix('api/apps/v1')->group(function (): void {
 
             Route::middleware(EnsureAppsPerfil::class.':admin')->prefix('admin')->group(function (): void {
                 Route::get('governanca', [AppsAdminController::class, 'statusGovernanca']);
+                Route::get('sessoes', [AppsAdminController::class, 'sessoes']);
+                Route::get('auditoria', [AppsAdminController::class, 'auditoria']);
+                Route::post('tokens/{token}/revogar', [AppsAdminController::class, 'revogarToken'])->whereNumber('token');
                 Route::post('usuarios/{usuario}/suspender', [AppsAdminController::class, 'suspenderUsuario']);
                 Route::post('usuarios/{usuario}/reativar', [AppsAdminController::class, 'reativarUsuario']);
                 Route::post('municipio/bloquear', [AppsAdminController::class, 'bloquearMunicipio']);

@@ -16,6 +16,12 @@ use Throwable;
 final class AppsPerfilElegibilidade
 {
     /**
+     * Ordem de preferência quando o cliente não envia perfil.
+     * Admin SME tem prioridade para cair no painel de governança.
+     */
+    public const PRIORIDADE = ['admin', 'professor', 'familia', 'equipe'];
+
+    /**
      * @return array{ok:bool,code:?string,message:?string}
      */
     public function avaliar(User $user, string $perfil): array
@@ -27,6 +33,39 @@ final class AppsPerfilElegibilidade
             'equipe' => $this->avaliarEquipe($user),
             default => ['ok' => false, 'code' => 'perfil_invalido', 'message' => 'Perfil inválido'],
         };
+    }
+
+    /**
+     * Perfis que o usuário pode usar no app (já filtrados por vínculo real).
+     *
+     * @param  list<string>  $featuresAtivas
+     * @return list<string>
+     */
+    public function listarElegiveis(User $user, array $featuresAtivas = self::PRIORIDADE): array
+    {
+        $elegiveis = [];
+        foreach (self::PRIORIDADE as $perfil) {
+            if ($featuresAtivas !== [] && ! in_array($perfil, $featuresAtivas, true)) {
+                continue;
+            }
+            if ($this->avaliar($user, $perfil)['ok']) {
+                $elegiveis[] = $perfil;
+            }
+        }
+
+        return $elegiveis;
+    }
+
+    /**
+     * Escolhe o perfil padrão (primeiro da prioridade entre os elegíveis).
+     *
+     * @param  list<string>  $featuresAtivas
+     */
+    public function escolherPadrao(User $user, array $featuresAtivas = self::PRIORIDADE): ?string
+    {
+        $elegiveis = $this->listarElegiveis($user, $featuresAtivas);
+
+        return $elegiveis[0] ?? null;
     }
 
     /**

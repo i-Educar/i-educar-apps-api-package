@@ -24,7 +24,7 @@ final class AppsApiCatalogo
     {
         return [
             ['grupo' => 'auth', 'metodo' => 'GET', 'path' => '/api/apps/v1/auth/status', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'public', 'descricao' => 'Status apps (habilitado/suspenso município)', 'escopo' => 'publico', 'pii' => false],
-            ['grupo' => 'auth', 'metodo' => 'POST', 'path' => '/api/apps/v1/auth/login', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'public', 'descricao' => 'Login Sanctum (perfil + elegibilidade + throttle 10/min)', 'escopo' => 'credencial', 'pii' => true],
+            ['grupo' => 'auth', 'metodo' => 'POST', 'path' => '/api/apps/v1/auth/login', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'public', 'descricao' => 'Login Sanctum (perfil opcional/automático + elegibilidade + throttle 10/min)', 'escopo' => 'credencial', 'pii' => true],
             ['grupo' => 'auth', 'metodo' => 'POST', 'path' => '/api/apps/v1/auth/logout', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'sanctum', 'descricao' => 'Revoga token atual', 'escopo' => 'proprio', 'pii' => false],
             ['grupo' => 'auth', 'metodo' => 'POST', 'path' => '/api/apps/v1/auth/logout-all', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'sanctum', 'descricao' => 'Revoga todos os tokens do usuário', 'escopo' => 'proprio', 'pii' => false],
             ['grupo' => 'auth', 'metodo' => 'GET', 'path' => '/api/apps/v1/auth/me', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'sanctum', 'descricao' => 'Usuário autenticado (sem abilities no payload)', 'escopo' => 'proprio', 'pii' => true],
@@ -35,6 +35,9 @@ final class AppsApiCatalogo
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/filhos', 'onda' => 3, 'tr' => '5.13', 'auth' => 'familia', 'descricao' => 'Filhos vinculados ao responsável', 'escopo' => 'responsavel', 'pii' => true],
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/filhos/{aluno}/frequencia', 'onda' => 3, 'tr' => '5.13/5.3', 'auth' => 'familia', 'descricao' => 'Frequência (403 se aluno não vinculado)', 'escopo' => 'responsavel+aluno', 'pii' => true],
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/filhos/{aluno}/notas', 'onda' => 3, 'tr' => '5.13/5.3', 'auth' => 'familia', 'descricao' => 'Notas (403 se aluno não vinculado)', 'escopo' => 'responsavel+aluno', 'pii' => true],
+            ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/filhos/{aluno}/faltas-excesso', 'onda' => 11, 'tr' => '5.13', 'auth' => 'familia', 'descricao' => 'Alerta de excesso de faltas do filho', 'escopo' => 'responsavel+aluno', 'pii' => true],
+            ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/reunioes', 'onda' => 11, 'tr' => '5.13', 'auth' => 'familia', 'descricao' => 'Reuniões de pais / convocações', 'escopo' => 'responsavel', 'pii' => false],
+            ['grupo' => 'meta', 'metodo' => 'POST', 'path' => '/api/apps/v1/devices', 'onda' => 11, 'tr' => '5.13/5.14', 'auth' => 'sanctum', 'descricao' => 'Registra device / token push', 'escopo' => 'proprio', 'pii' => false],
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/fila', 'onda' => 3, 'tr' => '5.8', 'auth' => 'familia', 'descricao' => 'Fila (escopo alunos vinculados)', 'escopo' => 'responsavel', 'pii' => false],
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/transporte', 'onda' => 3, 'tr' => '5.4', 'auth' => 'familia', 'descricao' => 'Transporte (escopo alunos vinculados)', 'escopo' => 'responsavel', 'pii' => false],
             ['grupo' => 'familia', 'metodo' => 'GET', 'path' => '/api/apps/v1/familia/cardapio', 'onda' => 3, 'tr' => '5.2', 'auth' => 'familia', 'descricao' => 'Cardápio (rede + escopo)', 'escopo' => 'responsavel', 'pii' => false],
@@ -52,6 +55,8 @@ final class AppsApiCatalogo
             ['grupo' => 'professor', 'metodo' => 'GET', 'path' => '/api/apps/v1/professor/historico-funcional', 'onda' => 3, 'tr' => '5.1', 'auth' => 'professor', 'descricao' => 'Histórico do próprio servidor', 'escopo' => 'proprio', 'pii' => true],
             ['grupo' => 'professor', 'metodo' => 'GET', 'path' => '/api/apps/v1/professor/horario', 'onda' => 3, 'tr' => '5.11', 'auth' => 'professor', 'descricao' => 'Horário (turmas vinculadas)', 'escopo' => 'servidor', 'pii' => false],
             ['grupo' => 'professor', 'metodo' => 'GET', 'path' => '/api/apps/v1/professor/eventos', 'onda' => 3, 'tr' => '5.12', 'auth' => 'professor', 'descricao' => 'Eventos (turmas vinculadas)', 'escopo' => 'servidor', 'pii' => false],
+            ['grupo' => 'professor', 'metodo' => 'GET', 'path' => '/api/apps/v1/professor/conteudos', 'onda' => 11, 'tr' => '5.14', 'auth' => 'professor', 'descricao' => 'Lista conteúdos e atividades', 'escopo' => 'servidor', 'pii' => false],
+            ['grupo' => 'professor', 'metodo' => 'POST', 'path' => '/api/apps/v1/professor/conteudos', 'onda' => 11, 'tr' => '5.14', 'auth' => 'professor', 'descricao' => 'Publica conteúdo/atividade', 'escopo' => 'servidor+turma', 'pii' => false],
             ['grupo' => 'equipe', 'metodo' => 'GET', 'path' => '/api/apps/v1/equipe/painel', 'onda' => 10, 'tr' => '5.7/5.5/5.15', 'auth' => 'equipe', 'descricao' => 'Painel e atalhos da equipe técnica', 'escopo' => 'funcionario', 'pii' => false],
             ['grupo' => 'equipe', 'metodo' => 'GET', 'path' => '/api/apps/v1/equipe/almox/pedidos', 'onda' => 10, 'tr' => '5.7', 'auth' => 'equipe', 'descricao' => 'Lista pedidos/notas do almoxarifado', 'escopo' => 'funcionario', 'pii' => false],
             ['grupo' => 'equipe', 'metodo' => 'GET', 'path' => '/api/apps/v1/equipe/almox/pedidos/{id}', 'onda' => 10, 'tr' => '5.7', 'auth' => 'equipe', 'descricao' => 'Detalhe do pedido', 'escopo' => 'funcionario', 'pii' => false],
@@ -63,10 +68,14 @@ final class AppsApiCatalogo
             ['grupo' => 'equipe', 'metodo' => 'GET', 'path' => '/api/apps/v1/equipe/biblioteca/emprestimos', 'onda' => 10, 'tr' => '5.5', 'auth' => 'equipe', 'descricao' => 'Empréstimos em aberto/histórico', 'escopo' => 'funcionario', 'pii' => true],
             ['grupo' => 'equipe', 'metodo' => 'GET', 'path' => '/api/apps/v1/equipe/contratacoes/processos', 'onda' => 10, 'tr' => '5.15', 'auth' => 'equipe', 'descricao' => 'Processos seletivos ACT', 'escopo' => 'funcionario', 'pii' => false],
             ['grupo' => 'admin', 'metodo' => 'GET', 'path' => '/api/apps/v1/admin/governanca', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Status governança', 'escopo' => 'admin', 'pii' => false],
+            ['grupo' => 'admin', 'metodo' => 'GET', 'path' => '/api/apps/v1/admin/sessoes', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Pessoas/tokens/dispositivos com app', 'escopo' => 'admin', 'pii' => true],
+            ['grupo' => 'admin', 'metodo' => 'GET', 'path' => '/api/apps/v1/admin/auditoria', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Histórico de ações de governança', 'escopo' => 'admin', 'pii' => true],
+            ['grupo' => 'admin', 'metodo' => 'POST', 'path' => '/api/apps/v1/admin/tokens/{token}/revogar', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Revoga token Sanctum de app', 'escopo' => 'admin', 'pii' => false],
             ['grupo' => 'admin', 'metodo' => 'POST', 'path' => '/api/apps/v1/admin/usuarios/{usuario}/suspender', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Suspende usuário (escopo SME)', 'escopo' => 'admin+escopo', 'pii' => true],
             ['grupo' => 'admin', 'metodo' => 'POST', 'path' => '/api/apps/v1/admin/usuarios/{usuario}/reativar', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Reativa usuário', 'escopo' => 'admin+escopo', 'pii' => true],
             ['grupo' => 'admin', 'metodo' => 'POST', 'path' => '/api/apps/v1/admin/municipio/bloquear', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Desliga município', 'escopo' => 'admin', 'pii' => false],
             ['grupo' => 'admin', 'metodo' => 'POST', 'path' => '/api/apps/v1/admin/municipio/liberar', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'admin', 'descricao' => 'Libera município', 'escopo' => 'admin', 'pii' => false],
+            ['grupo' => 'auth', 'metodo' => 'POST', 'path' => '/api/apps/v1/auth/trocar-perfil', 'onda' => 5, 'tr' => '5.13/5.14', 'auth' => 'sanctum', 'descricao' => 'Troca perfil do token (admin↔equipe etc.)', 'escopo' => 'proprio', 'pii' => false],
         ];
     }
 

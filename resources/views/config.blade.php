@@ -5,7 +5,8 @@
 @section('icone-tela', 'fa-sliders')
 @section('titulo-tela', 'Configurar os aplicativos')
 @section('lead')
-    Defina se a API está ligada, o tempo do token e quais funções cada app pode usar. Depois revise o impacto e salve.
+    Painel da TI/SME para o app <strong>SGE - ECO</strong>: ligar a API, TTL do token e quais funções cada perfil pode usar.
+    Depois revise o impacto, abra <em>Funções</em> para qualificar o contrato e salve.
 @endsection
 
 @section('acoes-topo')
@@ -25,10 +26,11 @@
         $gruposFeature[$g][$chave] = $meta;
     }
     $rotuloGrupo = [
-        'perfil' => 'Apps principais',
-        'familia' => 'Funções do app família',
-        'professor' => 'Funções do app professor',
-        'meta' => 'Serviços auxiliares',
+        'perfil' => 'Perfis do SGE - ECO',
+        'familia' => 'Funções · Família',
+        'professor' => 'Funções · Professor',
+        'equipe' => 'Funções · Equipe técnica',
+        'meta' => 'Serviços auxiliares (meta)',
         'outros' => 'Outras funções',
     ];
 @endphp

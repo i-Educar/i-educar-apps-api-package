@@ -16,6 +16,7 @@ use iEducar\Packages\BuritiAppsApi\Services\AppsConfigService;
 use iEducar\Packages\BuritiAppsApi\Services\AppsGovernancaService;
 use iEducar\Packages\BuritiAppsApi\Services\AppsMonitorService;
 use iEducar\Packages\BuritiAppsApi\Services\FamiliaConsultaService;
+use iEducar\Packages\BuritiAppsApi\Services\MobileExtrasService;
 use iEducar\Packages\BuritiAppsApi\Services\ProfessorConsultaService;
 use iEducar\Packages\BuritiAppsApi\Support\Identidade;
 use Illuminate\Routing\Router;
@@ -37,6 +38,7 @@ class AppsApiServiceProvider extends ServiceProvider
         $this->app->singleton(AppsMonitorService::class);
         $this->app->singleton(FamiliaConsultaService::class);
         $this->app->singleton(ProfessorConsultaService::class);
+        $this->app->singleton(MobileExtrasService::class);
 
         // Fora de runningInConsole(): o check do Ambiente Laguna (HTTP) usa Artisan::all().
         $this->commands([

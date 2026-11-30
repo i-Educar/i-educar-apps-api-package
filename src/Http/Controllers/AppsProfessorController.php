@@ -3,6 +3,7 @@
 namespace iEducar\Packages\BuritiAppsApi\Http\Controllers;
 
 use iEducar\Packages\BuritiAppsApi\Services\AppsApiFacade;
+use iEducar\Packages\BuritiAppsApi\Services\MobileExtrasService;
 use iEducar\Packages\BuritiAppsApi\Services\ProfessorConsultaService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -131,6 +132,32 @@ class AppsProfessorController
             'escopo' => 'professor',
             'turmas_vinculadas' => array_map(static fn (array $t): int => (int) $t['turma_id'], $turmas),
         ]);
+    }
+
+    public function conteudos(Request $request, MobileExtrasService $extras): JsonResponse
+    {
+        $turma = $request->query('turma_id');
+
+        return response()->json($extras->listarConteudos(
+            $request->user(),
+            $turma !== null ? (int) $turma : null
+        ));
+    }
+
+    public function criarConteudo(Request $request, MobileExtrasService $extras): JsonResponse
+    {
+        $payload = $request->validate([
+            'uuid' => 'required|string|max:64',
+            'turma_id' => 'required|integer',
+            'titulo' => 'required|string|max:255',
+            'tipo' => 'nullable|string|max:32',
+            'data' => 'nullable|date_format:Y-m-d',
+            'descricao' => 'nullable|string|max:5000',
+        ]);
+
+        $result = $extras->criarConteudo($request->user(), $payload);
+
+        return response()->json($result, ($result['ok'] ?? false) ? 201 : 202);
     }
 
     /** @param array{itens?:list<array<string,mixed>>} $result */

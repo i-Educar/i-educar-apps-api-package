@@ -26,7 +26,9 @@
                 <h2>{{ $govOk ? 'Município liberado para os apps' : 'Município com apps suspensos' }}</h2>
                 <p>
                     @if($govOk)
-                        Tokens ativos: {{ $resumo['tokens'] }} · pessoas suspensas: {{ $resumo['suspensos'] }}.
+                        Pessoas com app: {{ $resumo['pessoas_com_app'] ?? 0 }} ·
+                        tokens: {{ $resumo['tokens'] }} ·
+                        suspensas: {{ $resumo['suspensos'] }}.
                     @else
                         Ninguém autentica nos aplicativos até liberar novamente.
                     @endif
@@ -40,6 +42,11 @@
             <span class="kpi-ico"><i class="fa fa-mobile"></i></span>
             <span>Apps habilitados</span>
             <strong>{{ $resumo['apps_on'] ? 'Sim' : 'Não' }}</strong>
+        </article>
+        <article>
+            <span class="kpi-ico"><i class="fa fa-users"></i></span>
+            <span>Pessoas com app</span>
+            <strong>{{ $resumo['pessoas_com_app'] ?? 0 }}</strong>
         </article>
         <article>
             <span class="kpi-ico"><i class="fa fa-key"></i></span>
@@ -94,8 +101,69 @@
     </div>
     @endif
 
+    <div class="bloco passo" id="quem-usa">
+        <h2><span class="passo-tag">B</span> Quem está usando o app agora</h2>
+        <p class="sub">
+            Lista agregada pelas sessões Sanctum <code>apps-*</code>.
+            Use o último uso e o perfil para decidir revogar o token ou desativar a pessoa — sem chutar no escuro.
+        </p>
+        @if(empty($pessoasComApp))
+            <p style="margin:0;color:var(--suave)">Ninguém com token de app ativo no momento.</p>
+        @else
+            <table>
+                <thead>
+                <tr>
+                    <th>Pessoa</th>
+                    <th>Matrícula</th>
+                    <th>Perfis no app</th>
+                    <th>Dispositivos</th>
+                    <th>Tokens</th>
+                    <th>Último uso</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach($pessoasComApp as $p)
+                    <tr>
+                        <td>
+                            <strong>{{ $p['nome'] ?? '—' }}</strong>
+                            <div style="color:var(--suave);font-size:.85em">ID {{ $p['usuario_id'] }}</div>
+                        </td>
+                        <td><code>{{ $p['login'] }}</code></td>
+                        <td>
+                            @foreach($p['perfis'] as $pf)
+                                <span class="badge ok">{{ $pf }}</span>
+                            @endforeach
+                        </td>
+                        <td>
+                            @forelse($p['dispositivos'] as $d)
+                                <code style="display:block;font-size:.8em">{{ $d }}</code>
+                            @empty
+                                —
+                            @endforelse
+                        </td>
+                        <td>{{ $p['tokens'] }}</td>
+                        <td>{{ $p['ultimo_uso'] ?? 'ainda não usado' }}</td>
+                        <td>
+                            <form method="post" action="{{ $postSuspender ?? url('/apps-api/governanca/suspender') }}"
+                                  onsubmit="return confirm('Desativar {{ $p['login'] }} e derrubar todas as sessões de app?')">
+                                @csrf
+                                <input type="hidden" name="usuario_ids[]" value="{{ $p['usuario_id'] }}">
+                                <input type="hidden" name="motivo" value="Suspenso via painel — uso de app evidenciado">
+                                <button class="botao perigo" type="submit" style="padding:4px 8px;font-size:.78rem">
+                                    <i class="fa fa-ban"></i> Desativar
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+        @endif
+    </div>
+
     <div class="bloco passo" id="suspender">
-        <h2><span class="passo-tag">B</span> Desativar acesso de pessoas</h2>
+        <h2><span class="passo-tag">C</span> Desativar acesso de pessoas</h2>
         <p class="sub">
             Elas saem dos aplicativos e do i-Educar na hora e só voltam após reativação.
             A lista respeita o seu nível (rede, escola ou mesma unidade).
@@ -136,17 +204,21 @@
     </div>
 
     <div class="bloco passo">
-        <h2><span class="passo-tag">C</span> Tokens ativos nos apps</h2>
-        <p class="sub">Dispositivos com sessão Sanctum (<code>apps-</code>). Revogar força novo login.</p>
+        <h2><span class="passo-tag">D</span> Tokens / sessões geradas</h2>
+        <p class="sub">
+            Cada linha é um token Sanctum <code>apps-{perfil}-{aparelho}</code>.
+            <strong>Último uso</strong> prova se a pessoa realmente usa o app; revogar só aquela sessão sem desativar o usuário.
+        </p>
         @if(empty($tokens))
-            <p style="margin:0;color:var(--suave)">Nenhum token Sanctum com prefixo <code>apps-</code>.</p>
+            <p style="margin:0;color:var(--suave)">Nenhum token Sanctum com prefixo <code>apps-</code>. Faça login no app para aparecer aqui.</p>
         @else
             <table>
                 <thead>
                 <tr>
                     <th>#</th>
-                    <th>Dispositivo</th>
-                    <th>Usuário</th>
+                    <th>Pessoa</th>
+                    <th>Perfil</th>
+                    <th>Aparelho</th>
                     <th>Criado</th>
                     <th>Último uso</th>
                     <th>Expira</th>
@@ -157,10 +229,26 @@
                 @foreach($tokens as $t)
                     <tr class="{{ $t['expirado'] ? 'off' : '' }}">
                         <td>{{ $t['id'] }}</td>
-                        <td><code>{{ $t['name'] }}</code></td>
-                        <td>{{ $t['login'] }} <small style="color:var(--suave)">({{ $t['usuario_id'] }})</small></td>
+                        <td>
+                            {{ $t['nome'] ?? '—' }}
+                            <div style="color:var(--suave);font-size:.85em">{{ $t['login'] }} · ID {{ $t['usuario_id'] }}</div>
+                        </td>
+                        <td>
+                            @if(!empty($t['perfil']))
+                                <span class="badge ok">{{ $t['perfil'] }}</span>
+                            @else
+                                —
+                            @endif
+                        </td>
+                        <td><code>{{ $t['dispositivo'] ?? $t['name'] }}</code></td>
                         <td>{{ $t['created_at'] ?? '—' }}</td>
-                        <td>{{ $t['last_used_at'] ?? '—' }}</td>
+                        <td>
+                            @if(!empty($t['last_used_at']))
+                                {{ $t['last_used_at'] }}
+                            @else
+                                <span class="badge fail">nunca usado</span>
+                            @endif
+                        </td>
                         <td>
                             @if($t['expirado'])
                                 <span class="badge fail">Expirado</span>
@@ -171,7 +259,7 @@
                         <td>
                             <form method="post" action="{{ url('/apps-api/governanca/tokens/'.$t['id'].'/revogar') }}" onsubmit="return confirm('Revogar este token?')">
                                 @csrf
-                                <button class="botao claro" type="submit" style="padding:4px 8px;font-size:.78rem"><i class="fa fa-trash"></i></button>
+                                <button class="botao claro" type="submit" style="padding:4px 8px;font-size:.78rem" title="Revogar sessão"><i class="fa fa-trash"></i></button>
                             </form>
                         </td>
                     </tr>
@@ -181,8 +269,31 @@
         @endif
     </div>
 
+    @if(!empty($dispositivos))
     <div class="bloco passo">
-        <h2><span class="passo-tag">D</span> Pessoas suspensas ou inativas</h2>
+        <h2><span class="passo-tag">D2</span> Dispositivos com push</h2>
+        <p class="sub">Registro opcional de aparelho (FCM). Complementa o token quando o app envia <code>POST /devices</code>.</p>
+        <table>
+            <thead>
+            <tr><th>Pessoa</th><th>Aparelho</th><th>Plataforma</th><th>Perfil</th><th>Visto em</th></tr>
+            </thead>
+            <tbody>
+            @foreach($dispositivos as $d)
+                <tr>
+                    <td>{{ $d['nome'] ?? '—' }} <small style="color:var(--suave)">{{ $d['login'] ?? ('#'.$d['user_id']) }}</small></td>
+                    <td><code>{{ $d['device_name'] }}</code></td>
+                    <td>{{ $d['platform'] ?? '—' }}</td>
+                    <td>{{ $d['perfil'] ?? '—' }}</td>
+                    <td>{{ $d['last_seen_at'] ?? '—' }}</td>
+                </tr>
+            @endforeach
+            </tbody>
+        </table>
+    </div>
+    @endif
+
+    <div class="bloco passo">
+        <h2><span class="passo-tag">E</span> Pessoas suspensas ou inativas</h2>
         <p class="sub">Reative quando a pessoa puder voltar a usar os apps e o i-Educar.</p>
         @if(empty($suspensos))
             <p style="margin:0;color:var(--suave)">Nenhum usuário inativo encontrado.</p>
@@ -217,8 +328,8 @@
     </div>
 
     <div class="bloco passo">
-        <h2><span class="passo-tag">E</span> Histórico de ações</h2>
-        <p class="sub">Bloqueios, suspensões, liberações e mudanças de configuração.</p>
+        <h2><span class="passo-tag">F</span> Auditoria (histórico de ações)</h2>
+        <p class="sub">Bloqueios, suspensões, liberações, revogações de token e mudanças de configuração.</p>
         @if(empty($historico))
             <p style="margin:0;color:var(--suave)">Ainda não há eventos registrados.</p>
         @else

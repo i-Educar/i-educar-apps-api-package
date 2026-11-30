@@ -5,7 +5,8 @@
 @section('icone-tela', 'fa-list-alt')
 @section('titulo-tela', 'Revisar funções disponíveis')
 @section('lead')
-    Contrato real das rotas <code>/api/apps/v1</code>, com status conforme a configuração atual da SME.
+    Qualificação TI: contrato real de <code>/api/apps/v1</code> usado pelo <strong>SGE - ECO</strong>,
+    com status (Disponível / Indisponível) conforme Configuração e Governança atuais.
 @endsection
 
 @section('acoes-topo')

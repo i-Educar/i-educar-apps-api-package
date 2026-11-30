@@ -4,6 +4,7 @@ namespace iEducar\Packages\BuritiAppsApi\Http\Controllers;
 
 use App\User;
 use iEducar\Packages\BuritiAppsApi\Services\AppsGovernancaService;
+use iEducar\Packages\BuritiAppsApi\Services\AppsMonitorService;
 use iEducar\Packages\BuritiAppsApi\Services\AppsUsuarioEscopoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,7 @@ class AppsAdminController
     public function __construct(
         private readonly AppsGovernancaService $gov,
         private readonly AppsUsuarioEscopoService $escopo,
+        private readonly AppsMonitorService $monitor,
     ) {}
 
     public function suspenderUsuario(Request $request, int $usuario): JsonResponse
@@ -23,7 +25,7 @@ class AppsAdminController
 
         /** @var User $ator */
         $ator = $request->user();
-        if (! method_exists($ator, 'isAdmin') || ! $ator->isAdmin()) {
+        if (! $this->exigeAdmin($ator)) {
             return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
         }
 
@@ -44,7 +46,7 @@ class AppsAdminController
     {
         /** @var User $ator */
         $ator = $request->user();
-        if (! method_exists($ator, 'isAdmin') || ! $ator->isAdmin()) {
+        if (! $this->exigeAdmin($ator)) {
             return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
         }
 
@@ -60,7 +62,7 @@ class AppsAdminController
     {
         /** @var User $ator */
         $ator = $request->user();
-        if (! method_exists($ator, 'isAdmin') || ! $ator->isAdmin()) {
+        if (! $this->exigeAdmin($ator)) {
             return response()->json(['message' => 'Somente admin bloqueia o município', 'code' => 'forbidden'], 403);
         }
 
@@ -75,7 +77,7 @@ class AppsAdminController
     {
         /** @var User $ator */
         $ator = $request->user();
-        if (! method_exists($ator, 'isAdmin') || ! $ator->isAdmin()) {
+        if (! $this->exigeAdmin($ator)) {
             return response()->json(['message' => 'Somente admin libera o município', 'code' => 'forbidden'], 403);
         }
 
@@ -84,10 +86,68 @@ class AppsAdminController
 
     public function statusGovernanca(): JsonResponse
     {
+        $resumo = $this->monitor->resumo();
+
         return response()->json([
             'apps_habilitados' => $this->gov->appsHabilitados(),
             'mensagem' => $this->gov->mensagemSuspensao(),
             'require_login' => (bool) config('apps-api.require_login', true),
+            'resumo' => $resumo,
         ]);
+    }
+
+    /**
+     * Quem usa o app + tokens + dispositivos — espelho da Governança web.
+     */
+    public function sessoes(Request $request): JsonResponse
+    {
+        /** @var User $ator */
+        $ator = $request->user();
+        if (! $this->exigeAdmin($ator)) {
+            return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
+        }
+
+        return response()->json([
+            'resumo' => $this->monitor->resumo(),
+            'pessoas' => $this->monitor->pessoasComApp(),
+            'tokens' => $this->monitor->tokensAtivos(),
+            'dispositivos' => $this->monitor->dispositivos(),
+        ]);
+    }
+
+    public function revogarToken(Request $request, int $token): JsonResponse
+    {
+        /** @var User $ator */
+        $ator = $request->user();
+        if (! $this->exigeAdmin($ator)) {
+            return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
+        }
+
+        $ok = $this->gov->revogarToken($token);
+
+        return response()->json([
+            'ok' => $ok,
+            'message' => $ok ? "Token #{$token} revogado" : 'Token não encontrado',
+        ], $ok ? 200 : 404);
+    }
+
+    public function auditoria(Request $request): JsonResponse
+    {
+        /** @var User $ator */
+        $ator = $request->user();
+        if (! $this->exigeAdmin($ator)) {
+            return response()->json(['message' => 'Perfil admin exigido', 'code' => 'forbidden'], 403);
+        }
+
+        $limite = min(200, max(10, (int) $request->query('limite', 80)));
+
+        return response()->json([
+            'data' => $this->monitor->historicoBloqueios($limite),
+        ]);
+    }
+
+    private function exigeAdmin(User $ator): bool
+    {
+        return method_exists($ator, 'isAdmin') && $ator->isAdmin();
     }
 }

@@ -14,7 +14,10 @@
 - [ ] Endpoints professor: turmas, chamada, notas, planejamento
 - [ ] Sync professor: fila de eventos offline, idempotência, conflitos
 - [ ] Histórico funcional resumido no app professor (depende 5.1)
-- [ ] Push: registro de device / tópicos / payload
+- [x] Push: registro de device (`POST /api/apps/v1/devices`) — tópicos/FCM delivery ainda pendente
+- [x] Família: reuniões + excesso de faltas (`/familia/reunioes`, `/familia/filhos/{id}/faltas-excesso`)
+- [x] Professor: conteúdos/atividades (`GET|POST /professor/conteudos`)
+- [ ] Push: tópicos / payload FCM delivery
 - [ ] LGPD: consentimento, exportação/exclusão de dados do titular no canal app
 - [ ] Sandbox de homologação + coleção Postman/Insomnia
 - [ ] Documentação de handoff para a equipe mobile (ambientes, limites, versionamento)

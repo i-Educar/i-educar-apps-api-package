@@ -176,6 +176,24 @@ final class AppsConfigService
                 'Kit/uniforme no app família fica indisponível',
             ],
         ],
+        'familia.reunioes' => [
+            'rotulo' => 'Família · Reuniões',
+            'descricao' => 'GET /familia/reunioes — convocações de pais/responsáveis.',
+            'grupo' => 'familia',
+            'depende' => 'familia',
+            'impacto' => [
+                'Agenda de reuniões some da home do app família (SGE - ECO)',
+            ],
+        ],
+        'familia.faltas_excesso' => [
+            'rotulo' => 'Família · Alerta excesso de faltas',
+            'descricao' => 'GET /familia/filhos/{aluno}/faltas-excesso.',
+            'grupo' => 'familia',
+            'depende' => 'familia',
+            'impacto' => [
+                'Alerta de faltas deixa de aparecer no detalhe do filho',
+            ],
+        ],
         'familia.busca_ativa' => [
             'rotulo' => 'Família · Busca Ativa',
             'descricao' => 'Processos/alertas/acompanhamento (Sanctum) — domínio no módulo Busca Ativa.',
@@ -228,6 +246,23 @@ final class AppsConfigService
             'depende' => 'professor',
             'impacto' => [
                 'Histórico funcional do servidor some do app professor',
+            ],
+        ],
+        'professor.conteudos' => [
+            'rotulo' => 'Professor · Conteúdos / atividades',
+            'descricao' => 'GET/POST /professor/conteudos.',
+            'grupo' => 'professor',
+            'depende' => 'professor',
+            'impacto' => [
+                'Aba Conteúdos do SGE - ECO (professor) fica indisponível',
+            ],
+        ],
+        'devices' => [
+            'rotulo' => 'Registro de dispositivos (push)',
+            'descricao' => 'POST /devices — aparelho + token FCM para push.',
+            'grupo' => 'meta',
+            'impacto' => [
+                'App não persiste aparelho; push e inventário de devices ficam limitados',
             ],
         ],
     ];
@@ -361,6 +396,7 @@ final class AppsConfigService
             'familia/atendimentos' => 'familia.atendimentos',
             'familia/biblioteca' => 'familia.biblioteca',
             'familia/uniforme' => 'familia.uniforme',
+            'familia/reunioes' => 'familia.reunioes',
             'familia/busca-ativa/processos' => 'familia.busca_ativa',
             'professor/turmas' => 'professor.turmas',
             'professor/chamada' => 'professor.lancamentos',
@@ -369,19 +405,24 @@ final class AppsConfigService
             'professor/horario' => 'professor.horario',
             'professor/eventos' => 'professor.eventos',
             'professor/historico-funcional' => 'professor.historico',
+            'professor/conteudos' => 'professor.conteudos',
             'exportacao/formatos' => 'exportacao',
             'diario/status' => 'diario',
+            'devices' => 'devices',
         ];
 
         if (isset($mapa[$path])) {
             return $mapa[$path];
         }
-        // frequencia/notas por aluno (rota real ou placeholder do catálogo)
+        // frequencia/notas/faltas por aluno (rota real ou placeholder do catálogo)
         if (preg_match('#^familia/filhos/(?:\d+|\{aluno\})/frequencia$#', $path)) {
             return 'familia.frequencia';
         }
         if (preg_match('#^familia/filhos/(?:\d+|\{aluno\})/notas$#', $path)) {
             return 'familia.notas';
+        }
+        if (preg_match('#^familia/filhos/(?:\d+|\{aluno\})/faltas-excesso$#', $path)) {
+            return 'familia.faltas_excesso';
         }
         if (preg_match('#^familia/filhos/(?:\d+|\{aluno\})/busca-ativa/alertas$#', $path)) {
             return 'familia.busca_ativa';
@@ -438,11 +479,11 @@ final class AppsConfigService
             'por_grupo' => $porGrupo,
             'veredito' => 'adequado',
             'recomendacoes' => [
-                'Manter os endpoints TR 5.13/5.14 — não há excesso de rotas; stubs de domínio já estão no contrato.',
-                'Não criar novos stubs até haver fonte real (transporte, biblioteca, uniforme).',
-                'Busca Ativa e Notificador ficam em pacotes próprios (não duplicar em /api/apps/v1).',
-                'Login limita 10 tentativas/min; perfil família/professor exige vínculo; escrita professor valida turma.',
-                'Dados de filho (frequência/notas) só com vínculo responsável/mãe/pai — fail-closed.',
+                'Contrato adequado ao app SGE - ECO (família, professor, equipe, admin) — sem inventar rota fora do catálogo.',
+                'Qualificação TI: ligar só os perfis em piloto; conferir /apps-api/funcoes (Disponível vs Indisponível).',
+                'Governança operacional em /apps-api/governanca (sessões, tokens, auditoria) — não confundir com Configuração.',
+                'Não criar novos stubs até haver fonte real; Busca Ativa/Notificador permanecem em pacotes próprios.',
+                'Login throttle 10/min; perfil exige vínculo; escrita professor valida turma; filho só com vínculo — fail-closed.',
             ],
         ];
     }

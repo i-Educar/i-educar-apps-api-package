@@ -61,20 +61,10 @@ class AppsAuthController
         $data = $request->validate([
             'login' => 'required|string',
             'password' => 'required|string',
-            'perfil' => 'required|in:familia,professor,equipe,admin',
+            // Opcional: se omitido, o backend escolhe pelo vínculo real do usuário.
+            'perfil' => 'nullable|in:familia,professor,equipe,admin',
             'device_name' => 'required|string|min:3|max:120',
         ]);
-
-        if (! $this->config->featureAtiva($data['perfil'])) {
-            $meta = AppsConfigService::FEATURES_META[$data['perfil']] ?? null;
-
-            return response()->json([
-                'message' => ($meta['rotulo'] ?? $data['perfil']).' está desabilitado na configuração da SME.',
-                'code' => 'apps_feature_disabled',
-                'feature' => $data['perfil'],
-                'indisponivel' => $meta['impacto'] ?? [],
-            ], 503);
-        }
 
         /** @var User|null $user */
         $user = User::query()
@@ -89,16 +79,47 @@ class AppsAuthController
             return response()->json(['message' => 'Usuário suspenso ou inativo', 'code' => 'user_suspended'], 403);
         }
 
-        $elegivel = $this->elegibilidade->avaliar($user, $data['perfil']);
-        if (! $elegivel['ok']) {
+        $featuresAtivas = [];
+        foreach (AppsPerfilElegibilidade::PRIORIDADE as $candidato) {
+            if ($this->config->featureAtiva($candidato)) {
+                $featuresAtivas[] = $candidato;
+            }
+        }
+
+        $elegiveis = $this->elegibilidade->listarElegiveis($user, $featuresAtivas);
+        if ($elegiveis === []) {
             return response()->json([
-                'message' => $elegivel['message'] ?? 'Perfil negado',
-                'code' => $elegivel['code'] ?? 'forbidden_perfil',
+                'message' => 'Nenhum perfil de app disponível para este usuário',
+                'code' => 'no_eligible_perfil',
+                'perfis_elegiveis' => [],
             ], 403);
         }
 
+        $perfil = $data['perfil'] ?? null;
+        if ($perfil === null || $perfil === '') {
+            $perfil = $elegiveis[0];
+        } elseif (! in_array($perfil, $elegiveis, true)) {
+            return response()->json([
+                'message' => 'Perfil não elegível para este usuário. Use um dos perfis disponíveis.',
+                'code' => 'forbidden_perfil',
+                'perfis_elegiveis' => $elegiveis,
+            ], 403);
+        }
+
+        if (! $this->config->featureAtiva($perfil)) {
+            $meta = AppsConfigService::FEATURES_META[$perfil] ?? null;
+
+            return response()->json([
+                'message' => ($meta['rotulo'] ?? $perfil).' está desabilitado na configuração da SME.',
+                'code' => 'apps_feature_disabled',
+                'feature' => $perfil,
+                'indisponivel' => $meta['impacto'] ?? [],
+                'perfis_elegiveis' => $elegiveis,
+            ], 503);
+        }
+
         // Nome canônico: apps-{perfil}-{device} — monitor/bloqueio filtram por apps-%
-        $tokenName = 'apps-'.$data['perfil'].'-'.$data['device_name'];
+        $tokenName = 'apps-'.$perfil.'-'.$data['device_name'];
         if (method_exists($user, 'tokens')) {
             $user->tokens()
                 ->where(function ($q) use ($tokenName, $data): void {
@@ -110,12 +131,14 @@ class AppsAuthController
 
         $ttl = (int) config('apps-api.token_ttl_minutes', 60 * 24 * 30);
         $expires = $ttl > 0 ? now()->addMinutes($ttl) : null;
-        $token = $user->createToken($tokenName, [$data['perfil']], $expires);
+        $token = $user->createToken($tokenName, [$perfil], $expires);
 
         return response()->json([
             'token' => $token->plainTextToken,
             'token_type' => 'Bearer',
-            'perfil' => $data['perfil'],
+            'perfil' => $perfil,
+            'perfil_automatico' => ! isset($data['perfil']) || $data['perfil'] === null || $data['perfil'] === '',
+            'perfis_elegiveis' => $elegiveis,
             'expires_at' => $expires?->toIso8601String(),
             'user' => [
                 'id' => $user->id,
@@ -158,6 +181,14 @@ class AppsAuthController
             $abilities = $user->currentAccessToken()->abilities ?? [];
         }
 
+        $featuresAtivas = [];
+        foreach (AppsPerfilElegibilidade::PRIORIDADE as $candidato) {
+            if ($this->config->featureAtiva($candidato)) {
+                $featuresAtivas[] = $candidato;
+            }
+        }
+        $elegiveis = $this->elegibilidade->listarElegiveis($user, $featuresAtivas);
+
         // Privacidade: só dados do próprio usuário + perfil do token atual
         return response()->json([
             'id' => $user->id,
@@ -165,8 +196,87 @@ class AppsAuthController
             'login' => $user->login,
             'email' => $user->email,
             'perfil' => $abilities[0] ?? null,
+            'perfis_elegiveis' => $elegiveis,
             'ativo' => $this->gov->usuarioPodeUsarApp($user),
             'apps_habilitados' => $this->gov->appsHabilitados(),
+        ]);
+    }
+
+    /**
+     * Troca o perfil do token atual sem reenviar senha (ex.: admin ↔ equipe).
+     */
+    public function trocarPerfil(Request $request): JsonResponse
+    {
+        if (! $this->gov->appsHabilitados()) {
+            return response()->json([
+                'message' => $this->gov->mensagemSuspensao(),
+                'code' => 'apps_api_disabled',
+            ], 503);
+        }
+
+        $data = $request->validate([
+            'perfil' => 'required|in:familia,professor,equipe,admin',
+            'device_name' => 'nullable|string|min:3|max:120',
+        ]);
+
+        /** @var User $user */
+        $user = $request->user();
+        if (! $this->gov->usuarioPodeUsarApp($user)) {
+            return response()->json(['message' => 'Usuário suspenso ou inativo', 'code' => 'user_suspended'], 403);
+        }
+
+        $featuresAtivas = [];
+        foreach (AppsPerfilElegibilidade::PRIORIDADE as $candidato) {
+            if ($this->config->featureAtiva($candidato)) {
+                $featuresAtivas[] = $candidato;
+            }
+        }
+        $elegiveis = $this->elegibilidade->listarElegiveis($user, $featuresAtivas);
+        $perfil = $data['perfil'];
+        if (! in_array($perfil, $elegiveis, true)) {
+            return response()->json([
+                'message' => 'Perfil não elegível para este usuário',
+                'code' => 'forbidden_perfil',
+                'perfis_elegiveis' => $elegiveis,
+            ], 403);
+        }
+        if (! $this->config->featureAtiva($perfil)) {
+            return response()->json([
+                'message' => 'Perfil desabilitado na configuração da SME',
+                'code' => 'apps_feature_disabled',
+                'feature' => $perfil,
+                'perfis_elegiveis' => $elegiveis,
+            ], 503);
+        }
+
+        $device = $data['device_name'] ?? null;
+        if ($device === null || $device === '') {
+            $current = method_exists($user, 'currentAccessToken') ? $user->currentAccessToken() : null;
+            $name = $current?->name ?? 'apps-device';
+            $device = preg_replace('/^apps-(familia|professor|equipe|admin)-/', '', (string) $name) ?: 'mobile';
+        }
+
+        if (method_exists($user, 'currentAccessToken')) {
+            $user->currentAccessToken()?->delete();
+        }
+
+        $tokenName = 'apps-'.$perfil.'-'.$device;
+        $ttl = (int) config('apps-api.token_ttl_minutes', 60 * 24 * 30);
+        $expires = $ttl > 0 ? now()->addMinutes($ttl) : null;
+        $token = $user->createToken($tokenName, [$perfil], $expires);
+
+        return response()->json([
+            'token' => $token->plainTextToken,
+            'token_type' => 'Bearer',
+            'perfil' => $perfil,
+            'perfis_elegiveis' => $elegiveis,
+            'expires_at' => $expires?->toIso8601String(),
+            'user' => [
+                'id' => $user->id,
+                'nome' => $user->name,
+                'login' => $user->login,
+                'email' => $user->email,
+            ],
         ]);
     }
 

@@ -4,6 +4,7 @@ namespace iEducar\Packages\BuritiAppsApi\Http\Controllers;
 
 use iEducar\Packages\BuritiAppsApi\Services\AppsApiFacade;
 use iEducar\Packages\BuritiAppsApi\Services\FamiliaConsultaService;
+use iEducar\Packages\BuritiAppsApi\Services\MobileExtrasService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -98,5 +99,19 @@ class AppsFamiliaController
             'escopo' => 'familia',
             'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
         ]);
+    }
+
+    public function reunioes(Request $request, MobileExtrasService $extras): JsonResponse
+    {
+        return response()->json($extras->reunioes($request->user()));
+    }
+
+    public function faltasExcesso(Request $request, int $aluno, MobileExtrasService $extras): JsonResponse
+    {
+        $limite = (int) $request->query('limite', 15);
+        $result = $extras->faltasExcesso($request->user(), $aluno, max(1, $limite));
+        $status = (int) ($result['meta']['status'] ?? 200);
+
+        return response()->json($result, $status === 403 ? 403 : 200);
     }
 }
