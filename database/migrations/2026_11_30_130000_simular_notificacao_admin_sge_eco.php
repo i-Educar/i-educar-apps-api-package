@@ -4,7 +4,6 @@ use App\Models\Notification;
 use App\Models\NotificationType;
 use App\User;
 use Illuminate\Database\Migrations\Migration;
-use Throwable;
 
 /**
  * One-shot: notificação simulada para admin(s) em produção (caixa do painel).
@@ -25,7 +24,7 @@ return new class extends Migration
                 ->orderBy('cod_usuario')
                 ->get()
                 ->filter(static fn (User $u): bool => method_exists($u, 'isAdmin') && $u->isAdmin());
-        } catch (Throwable) {
+        } catch (\Throwable) {
             return;
         }
 
@@ -45,7 +44,7 @@ return new class extends Migration
                     'user_id' => (int) $admin->getKey(),
                     'type_id' => NotificationType::OTHER,
                 ]);
-            } catch (Throwable) {
+            } catch (\Throwable) {
                 // ambiente sem tabela / permissão — não derruba migrate
             }
         }
@@ -59,7 +58,7 @@ return new class extends Migration
         $texto = '[SGE-ECO] Simulação: fluxos do app (carrinho almox, inserts e módulos) disponíveis no Ecossistema 3.0.';
         try {
             Notification::query()->where('text', $texto)->delete();
-        } catch (Throwable) {
+        } catch (\Throwable) {
         }
     }
 };
