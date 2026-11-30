@@ -63,7 +63,7 @@ final class EquipeOperacaoService
     }
 
     /** @return array<string, mixed>|null */
-    public function almoxPedido(int $id): ?array
+    public function almoxPedido(int $id, ?\App\User $user = null): ?array
     {
         if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
             return null;
@@ -75,9 +75,10 @@ final class EquipeOperacaoService
         }
         $p = $pedido['payload'] ?? [];
 
-        return [
+        $out = [
             'id' => (int) $pedido['id'],
             'status' => (string) ($p['status'] ?? ''),
+            'status_rotulo' => \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::rotuloStatus((string) ($p['status'] ?? ''), $p),
             'escola' => (string) ($p['escola'] ?? '—'),
             'setor' => (string) ($p['setor'] ?? ''),
             'solicitante' => (string) ($p['solicitante'] ?? ''),
@@ -87,14 +88,29 @@ final class EquipeOperacaoService
             'baixa_estoque' => ! empty($p['baixa_estoque']),
             'nota_url' => url('/almoxarifado-escolar/pedidos/'.$id.'/nota'),
             'pdf_url' => url('/almoxarifado-escolar/pedidos/'.$id.'/nota/pdf'),
+            'acoes' => [],
+            'pode_fora_catalogo' => false,
         ];
+        if ($user instanceof \App\User) {
+            $out['acoes'] = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::acoesPara($user, $p);
+            $out['pode_fora_catalogo'] = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::podePedidoForaCatalogo($user);
+        }
+
+        return $out;
     }
 
     /** @return array<string, mixed> */
-    public function almoxQr(int $id): array
+    public function almoxQr(int $id, ?int $usuarioId = null): array
     {
         if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\QrCodeRemessa::class)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
+        }
+        if ($usuarioId === null || $usuarioId < 1) {
+            return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado', 'pedido_id' => $id];
+        }
+        $recusa = $this->recusarSeAcaoIndisponivel($id, $usuarioId, 'qr');
+        if ($recusa !== null) {
+            return $recusa;
         }
         try {
             $emit = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\QrCodeRemessa::emitir($id);
@@ -113,7 +129,7 @@ final class EquipeOperacaoService
             'escola' => $emit['escola'],
             'status' => $emit['status'],
             'itens' => $emit['itens'],
-            // Canônico para o APP: POST autenticado + permissão de entrega.
+            // Canônico para o APP: POST autenticado avança só a próxima etapa.
             'payload_scan' => $emit['payload_scan'] ?? [
                 'tipo' => 'almox_confirmar_recebimento',
                 'token' => $emit['token'],
@@ -137,24 +153,32 @@ final class EquipeOperacaoService
         if ($usuarioId === null || $usuarioId < 1) {
             return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado', 'pedido_id' => $pedidoId];
         }
-        if (class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::class)
-            && class_exists(\App\User::class)) {
-            $user = \App\User::query()->find($usuarioId);
-            if (! $user instanceof \App\User
-                || ! \iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::podeAssinar($user, 'entrega')) {
-                return [
-                    'ok' => false,
-                    'message' => 'Sem permissão para confirmar entrega (assinatura via QR/API)',
-                    'code' => 'sem_permissao_entrega',
-                    'pedido_id' => $pedidoId,
-                ];
+        try {
+            $resultado = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\QrCodeRemessa::confirmarRecebimento($token, $usuarioId);
+        } catch (\RuntimeException $e) {
+            $code = str_contains($e->getMessage(), 'Sem permissão') ? 'sem_permissao_etapa' : 'operacao_erro';
+            if (str_contains($e->getMessage(), 'inválido') || str_contains($e->getMessage(), 'expirado')) {
+                $code = 'token_invalido';
             }
-        }
-        $ok = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\QrCodeRemessa::confirmarRecebimento($token, $usuarioId);
 
-        return $ok
-            ? ['ok' => true, 'message' => 'Recebimento confirmado (entrega)', 'pedido_id' => $pedidoId]
-            : ['ok' => false, 'message' => 'Não foi possível confirmar o recebimento', 'pedido_id' => $pedidoId];
+            return [
+                'ok' => false,
+                'message' => $e->getMessage(),
+                'code' => $code,
+                'pedido_id' => $pedidoId,
+            ];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+        }
+
+        return [
+            'ok' => true,
+            'message' => (string) ($resultado['message'] ?? 'Etapa avançada'),
+            'pedido_id' => (int) ($resultado['pedido_id'] ?? $pedidoId),
+            'etapa' => (string) ($resultado['etapa'] ?? ''),
+            'status' => (string) ($resultado['status'] ?? ''),
+            'assinatura' => (bool) ($resultado['assinatura'] ?? false),
+        ];
     }
 
     /**
@@ -174,13 +198,9 @@ final class EquipeOperacaoService
         if (! $user instanceof \App\User) {
             return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado'];
         }
-        if (! \iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::podeAssinar($user, $etapa)) {
-            return [
-                'ok' => false,
-                'message' => 'Sem permissão para a etapa '.$etapa,
-                'code' => 'sem_permissao_etapa',
-                'pedido_id' => $pedidoId,
-            ];
+        $recusa = $this->recusarSeAcaoIndisponivel($pedidoId, $usuarioId, 'assinar', $etapa);
+        if ($recusa !== null) {
+            return $recusa;
         }
         $dados = [
             'id' => (int) $user->getAuthIdentifier(),
@@ -209,8 +229,15 @@ final class EquipeOperacaoService
     }
 
     /** @return array<string, mixed> */
-    public function almoxEtiquetas(int $id): array
+    public function almoxEtiquetas(int $id, ?int $usuarioId = null): array
     {
+        if ($usuarioId === null || $usuarioId < 1) {
+            return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado', 'pedido_id' => $id];
+        }
+        $recusa = $this->recusarSeAcaoIndisponivel($id, $usuarioId, 'qr');
+        if ($recusa !== null) {
+            return $recusa;
+        }
         $pedido = $this->almoxPedido($id);
         if ($pedido === null) {
             return ['ok' => false, 'message' => 'Pedido não encontrado'];
@@ -318,33 +345,48 @@ final class EquipeOperacaoService
     }
 
     /**
-     * Abre carrinho (pedido em status carrinho) para a equipe.
+     * Listas da tela de abertura: escolas, setores e solicitantes da unidade.
+     *
+     * @return array{ok:bool,message?:string,code?:string,data?:array<string,mixed>}
+     */
+    public function almoxFormularioCarrinho(\App\User $user): array
+    {
+        $classe = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\AberturaCarrinho::class;
+        if (! class_exists($classe)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente'];
+        }
+
+        return [
+            'ok' => true,
+            'data' => $classe::formulario($user),
+        ];
+    }
+
+    /**
+     * Abre carrinho com as mesmas regras da tela web.
      *
      * @return array{ok:bool,message:string,pedido_id?:int,pedido?:array<string,mixed>,code?:string}
      */
     public function almoxAbrirCarrinho(
         int $usuarioId,
         string $escola,
-        ?string $setor = null,
-        ?string $solicitante = null,
+        string $setor,
+        int $solicitanteId = 0,
     ): array {
-        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+        $classe = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\AberturaCarrinho::class;
+        if (! class_exists($classe)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente'];
         }
-        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
-            return ['ok' => false, 'message' => 'Sem permissão para abrir carrinho', 'code' => 'sem_permissao_etapa'];
-        }
         $user = \App\User::query()->find($usuarioId);
-        $nome = $solicitante !== null && trim($solicitante) !== ''
-            ? trim($solicitante)
-            : ($user ? (string) ($user->name ?? $user->login ?? 'Equipe') : 'Equipe');
+        if (! $user instanceof \App\User) {
+            return ['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'];
+        }
         try {
-            $aberto = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::abrir(
-                $escola,
-                $nome,
-                $usuarioId,
-                $setor,
-            );
+            $aberto = $classe::abrir($user, $escola, $setor, $solicitanteId);
+        } catch (\RuntimeException $e) {
+            $code = str_contains($e->getMessage(), 'Sem permissão') ? 'sem_permissao_etapa' : 'operacao_erro';
+
+            return ['ok' => false, 'message' => $e->getMessage(), 'code' => $code];
         } catch (Throwable $e) {
             return ['ok' => false, 'message' => $e->getMessage()];
         }
@@ -353,7 +395,7 @@ final class EquipeOperacaoService
 
         return [
             'ok' => true,
-            'message' => 'Carrinho #'.$id.' aberto',
+            'message' => 'Carrinho #'.$id.' aberto para o setor '.$setor,
             'pedido_id' => $id,
             'pedido' => $pedido,
         ];
@@ -370,29 +412,42 @@ final class EquipeOperacaoService
         string $titulo,
         int $quantidade = 1,
         ?string $sku = null,
+        string $modo = 'catalogo',
     ): array {
-        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+        if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\InclusaoItemCarrinho::class)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente'];
         }
-        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
-            return ['ok' => false, 'message' => 'Sem permissão para editar carrinho', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        $recusa = $this->recusarSeAcaoIndisponivel($pedidoId, $usuarioId, 'adicionar_item');
+        if ($recusa !== null) {
+            return $recusa;
         }
+        $user = \App\User::query()->find($usuarioId);
+        if (! $user instanceof \App\User) {
+            return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado', 'pedido_id' => $pedidoId];
+        }
+        $item = trim((string) ($sku ?? '')) !== '' ? (string) $sku : $titulo;
         try {
-            \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::adicionarItem(
+            $resultado = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\InclusaoItemCarrinho::incluir(
+                $user,
                 $pedidoId,
-                (string) ($sku ?? ''),
-                $titulo,
+                $modo === 'fora_catalogo' ? 'fora_catalogo' : 'catalogo',
+                $item,
                 max(1, $quantidade),
+                $titulo,
+                (string) ($sku ?? ''),
             );
         } catch (Throwable $e) {
-            return ['ok' => false, 'message' => $e->getMessage(), 'pedido_id' => $pedidoId];
+            $msg = $e->getMessage();
+            $code = str_contains($msg, 'Sem permissão') ? 'sem_permissao_etapa' : 'operacao_erro';
+
+            return ['ok' => false, 'message' => $msg, 'code' => $code, 'pedido_id' => $pedidoId];
         }
 
         return [
             'ok' => true,
-            'message' => 'Item adicionado ao carrinho',
+            'message' => $resultado['mensagem'],
             'pedido_id' => $pedidoId,
-            'pedido' => $this->almoxPedido($pedidoId),
+            'pedido' => $this->almoxPedido($pedidoId, $user),
         ];
     }
 
@@ -402,8 +457,9 @@ final class EquipeOperacaoService
         if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
         }
-        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'aceite')) {
-            return ['ok' => false, 'message' => 'Sem permissão para fechar/solicitar pedido', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        $recusa = $this->recusarSeAcaoIndisponivel($pedidoId, $usuarioId, 'fechar');
+        if ($recusa !== null) {
+            return $recusa;
         }
         try {
             \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::fechar($pedidoId);
@@ -420,8 +476,9 @@ final class EquipeOperacaoService
         if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
         }
-        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'separacao')) {
-            return ['ok' => false, 'message' => 'Sem permissão para separação', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        $recusa = $this->recusarSeAcaoIndisponivel($pedidoId, $usuarioId, 'marcar_separado');
+        if ($recusa !== null) {
+            return $recusa;
         }
         $user = \App\User::query()->find($usuarioId);
         $nome = $user ? (string) ($user->name ?? $user->login ?? 'Operador') : 'Operador';
@@ -440,8 +497,9 @@ final class EquipeOperacaoService
         if (! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
             return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível'];
         }
-        if (! $this->usuarioPodeOperarAlmox($usuarioId, 'entrega')) {
-            return ['ok' => false, 'message' => 'Sem permissão para marcar em trânsito', 'code' => 'sem_permissao_etapa', 'pedido_id' => $pedidoId];
+        $recusa = $this->recusarSeAcaoIndisponivel($pedidoId, $usuarioId, 'em_transito');
+        if ($recusa !== null) {
+            return $recusa;
         }
         try {
             \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::marcarEmTransito($pedidoId);
@@ -476,19 +534,20 @@ final class EquipeOperacaoService
                     'payload' => json_encode($p, JSON_UNESCAPED_UNICODE),
                 ]);
                 $obraId = (int) ($p['obra_id'] ?? 0);
-                if ($obraId > 0) {
-                    $obraRow = DB::table($tabela)->where('id', $obraId)->lockForUpdate()->first();
-                    if ($obraRow !== null && (string) $obraRow->tipo === 'acervo') {
-                        $op = is_string($obraRow->payload ?? null) ? (json_decode((string) $obraRow->payload, true) ?: []) : (array) ($obraRow->payload ?? []);
-                        $exemplares = max(0, (int) ($op['exemplares'] ?? 0));
-                        $disponiveis = max(0, (int) ($op['disponiveis'] ?? 0));
-                        $op['disponiveis'] = min($exemplares, $disponiveis + 1);
-                        $op['exemplares'] = $exemplares;
-                        DB::table($tabela)->where('id', $obraId)->update([
-                            'payload' => json_encode($op, JSON_UNESCAPED_UNICODE),
-                        ]);
-                    }
+                if ($obraId < 1) {
+                    throw new \RuntimeException('Empréstimo sem obra vinculada — estoque não foi atualizado.');
                 }
+                $obraRow = DB::table($tabela)->where('id', $obraId)->lockForUpdate()->first();
+                if ($obraRow === null || (string) $obraRow->tipo !== 'acervo') {
+                    throw new \RuntimeException('Obra do empréstimo não encontrada no acervo — estoque não foi atualizado.');
+                }
+                $op = is_string($obraRow->payload ?? null) ? (json_decode((string) $obraRow->payload, true) ?: []) : (array) ($obraRow->payload ?? []);
+                $exemplares = max(0, (int) ($op['exemplares'] ?? 0));
+                $op['exemplares'] = $exemplares;
+                $op['disponiveis'] = max(0, $exemplares - $this->contarEmprestimosAtivosObra($tabela, $obraId));
+                DB::table($tabela)->where('id', $obraId)->update([
+                    'payload' => json_encode($op, JSON_UNESCAPED_UNICODE),
+                ]);
             });
         } catch (Throwable $e) {
             return ['ok' => false, 'message' => $e->getMessage(), 'id' => $emprestimoId];
@@ -512,28 +571,48 @@ final class EquipeOperacaoService
         if ($obraId < 1 || $leitor === '') {
             return ['ok' => false, 'message' => 'obra_id e leitor são obrigatórios', 'code' => 'validacao'];
         }
-        $dias = max(1, min(60, $dias));
+        $params = $this->bibliotecaParams($tabela);
+        $dias = max(1, min(60, $dias > 0 ? $dias : $params['dias_padrao']));
         $empId = 0;
         try {
-            DB::transaction(function () use ($tabela, $obraId, $leitor, $dias, &$empId): void {
+            DB::transaction(function () use ($tabela, $obraId, $leitor, $dias, $params, &$empId): void {
                 $row = DB::table($tabela)->where('id', $obraId)->lockForUpdate()->first();
                 if ($row === null || (string) $row->tipo !== 'acervo') {
-                    throw new \RuntimeException('Obra do acervo não encontrada.');
+                    throw new \RuntimeException('Selecione uma obra do acervo.');
                 }
+                $doLeitor = [];
+                foreach (DB::table($tabela)->where('tipo', 'emprestimo')->get() as $emp) {
+                    $ep = is_string($emp->payload ?? null) ? (json_decode((string) $emp->payload, true) ?: []) : (array) ($emp->payload ?? []);
+                    if (($ep['leitor'] ?? '') === $leitor) {
+                        $doLeitor[] = ['payload' => $ep];
+                    }
+                }
+                if ($params['bloquear_atraso']
+                    && class_exists(\iEducar\Packages\BuritiBiblioteca\Services\Emprestimo::class)
+                    && \iEducar\Packages\BuritiBiblioteca\Services\Emprestimo::leitorComAtraso($doLeitor)) {
+                    throw new \RuntimeException('Leitor com empréstimo em atraso — devolva antes de novo empréstimo (config).');
+                }
+                $ativosLeitor = count(array_filter($doLeitor, static fn (array $e): bool => empty($e['payload']['devolvido_em'])));
                 $p = is_string($row->payload ?? null) ? (json_decode((string) $row->payload, true) ?: []) : (array) ($row->payload ?? []);
                 $exemplares = max(0, (int) ($p['exemplares'] ?? 0));
-                $disponiveis = max(0, (int) ($p['disponiveis'] ?? $exemplares));
-                if ($disponiveis < 1 && $exemplares > 0) {
-                    throw new \RuntimeException('Sem exemplar disponível.');
+                $emprestados = $this->contarEmprestimosAtivosObra($tabela, $obraId);
+                $disponiveis = max(0, $exemplares - $emprestados);
+                $pode = class_exists(\iEducar\Packages\BuritiBiblioteca\Services\Emprestimo::class)
+                    ? \iEducar\Packages\BuritiBiblioteca\Services\Emprestimo::podeEmprestar($disponiveis, $ativosLeitor, $params['limite_simultaneo'])
+                    : $disponiveis > 0;
+                if (! $pode) {
+                    throw new \RuntimeException(
+                        $disponiveis < 1
+                            ? 'Sem exemplar disponível para esta obra.'
+                            : 'Leitor no limite de '.$params['limite_simultaneo'].' empréstimos.'
+                    );
                 }
-                if ($exemplares > 0) {
-                    $p['disponiveis'] = max(0, $disponiveis - 1);
-                    $p['exemplares'] = $exemplares;
-                    DB::table($tabela)->where('id', $obraId)->update([
-                        'payload' => json_encode($p, JSON_UNESCAPED_UNICODE),
-                    ]);
-                }
+                $p['exemplares'] = $exemplares;
+                $p['disponiveis'] = $disponiveis - 1;
                 $tituloObra = (string) ($p['titulo'] ?? $row->titulo ?? 'Obra');
+                DB::table($tabela)->where('id', $obraId)->update([
+                    'payload' => json_encode($p, JSON_UNESCAPED_UNICODE),
+                ]);
                 $payloadEmp = [
                     'obra_id' => $obraId,
                     'obra' => $tituloObra,
@@ -559,16 +638,88 @@ final class EquipeOperacaoService
         return ['ok' => true, 'message' => 'Empréstimo registrado', 'id' => $empId];
     }
 
-    private function usuarioPodeOperarAlmox(int $usuarioId, string $etapa): bool
+    /**
+     * @return array{ok:bool,message:string,code:string,pedido_id:int}|null
+     */
+    private function recusarSeAcaoIndisponivel(int $pedidoId, int $usuarioId, string $acaoId, ?string $etapa = null): ?array
     {
         if (! class_exists(\App\User::class)
-            || ! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::class)) {
-            return $usuarioId > 0;
+            || ! class_exists(\iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::class)) {
+            return ['ok' => false, 'message' => 'Módulo almoxarifado indisponível', 'code' => 'modulo_ausente', 'pedido_id' => $pedidoId];
         }
         $user = \App\User::query()->find($usuarioId);
+        if (! $user instanceof \App\User) {
+            return ['ok' => false, 'message' => 'Usuário não autenticado', 'code' => 'nao_autenticado', 'pedido_id' => $pedidoId];
+        }
+        try {
+            $pedido = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::obter($pedidoId);
+        } catch (Throwable $e) {
+            return ['ok' => false, 'message' => $e->getMessage(), 'code' => 'operacao_erro', 'pedido_id' => $pedidoId];
+        }
+        $acoes = \iEducar\Packages\BuritiAlmoxarifadoEscolar\Services\PedidoCarrinho::acoesPara($user, $pedido['payload']);
+        foreach ($acoes as $acao) {
+            if ($acao['id'] !== $acaoId) {
+                continue;
+            }
+            if ($etapa !== null && ($acao['etapa'] ?? '') !== $etapa) {
+                continue;
+            }
+            if (! empty($acao['permitido'])) {
+                return null;
+            }
 
-        return $user instanceof \App\User
-            && \iEducar\Packages\BuritiAlmoxarifadoEscolar\Support\PermissoesAlmoxarifado::podeAssinar($user, $etapa);
+            return [
+                'ok' => false,
+                'message' => (string) ($acao['motivo'] ?? 'Sem permissão para esta etapa.'),
+                'code' => 'sem_permissao_etapa',
+                'pedido_id' => $pedidoId,
+            ];
+        }
+
+        return [
+            'ok' => false,
+            'message' => 'Esta ação não é a próxima etapa do pedido.',
+            'code' => 'operacao_erro',
+            'pedido_id' => $pedidoId,
+        ];
+    }
+
+    private function contarEmprestimosAtivosObra(string $tabela, int $obraId): int
+    {
+        if ($obraId < 1) {
+            return 0;
+        }
+        $total = 0;
+        foreach (DB::table($tabela)->where('tipo', 'emprestimo')->get() as $r) {
+            $p = is_string($r->payload ?? null) ? (json_decode((string) $r->payload, true) ?: []) : (array) ($r->payload ?? []);
+            if ((int) ($p['obra_id'] ?? 0) !== $obraId || ! empty($p['devolvido_em'])) {
+                continue;
+            }
+            $total++;
+        }
+
+        return $total;
+    }
+
+    /** @return array{limite_simultaneo:int,dias_padrao:int,bloquear_atraso:bool} */
+    private function bibliotecaParams(string $tabela): array
+    {
+        $base = [
+            'limite_simultaneo' => max(1, (int) config('biblioteca.limite_simultaneo', 3)),
+            'dias_padrao' => max(1, (int) config('biblioteca.dias_padrao', 7)),
+            'bloquear_atraso' => (bool) config('biblioteca.bloquear_atraso', true),
+        ];
+        $cfg = DB::table($tabela)->where('tipo', 'config')->orderBy('id')->first();
+        if ($cfg === null) {
+            return $base;
+        }
+        $p = is_string($cfg->payload ?? null) ? (json_decode((string) $cfg->payload, true) ?: []) : (array) ($cfg->payload ?? []);
+
+        return [
+            'limite_simultaneo' => max(1, (int) ($p['limite_simultaneo'] ?? $base['limite_simultaneo'])),
+            'dias_padrao' => max(1, (int) ($p['dias_padrao'] ?? $base['dias_padrao'])),
+            'bloquear_atraso' => (bool) ($p['bloquear_atraso'] ?? $base['bloquear_atraso']),
+        ];
     }
 
     private function bibliotecaTabela(): ?string

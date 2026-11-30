@@ -56,6 +56,11 @@ Route::prefix('api/apps/v1')->group(function (): void {
 
             Route::middleware(EnsureAppsPerfil::class.':professor')->prefix('professor')->group(function (): void {
                 Route::get('turmas', [AppsProfessorController::class, 'turmas']);
+                Route::get('diario', [AppsProfessorController::class, 'diario']);
+                Route::post('diario/avaliacoes', [AppsProfessorController::class, 'diarioAvaliacao']);
+                Route::post('diario/notas', [AppsProfessorController::class, 'diarioNotas']);
+                Route::post('diario/conteudos', [AppsProfessorController::class, 'diarioConteudo']);
+                Route::post('diario/pareceres', [AppsProfessorController::class, 'diarioParecer']);
                 Route::get('historico-funcional', [AppsProfessorController::class, 'historico']);
                 Route::post('sync', [AppsProfessorController::class, 'sync']);
                 Route::post('chamada', [AppsProfessorController::class, 'chamada']);
@@ -71,6 +76,7 @@ Route::prefix('api/apps/v1')->group(function (): void {
             Route::middleware(EnsureAppsPerfil::class.':equipe')->prefix('equipe')->group(function (): void {
                 Route::get('painel', [AppsEquipeController::class, 'painel']);
                 Route::get('almox/pedidos', [AppsEquipeController::class, 'almoxPedidos']);
+                Route::get('almox/pedidos/formulario', [AppsEquipeController::class, 'almoxFormularioCarrinho']);
                 Route::post('almox/pedidos', [AppsEquipeController::class, 'almoxAbrir']);
                 Route::get('almox/pedidos/{id}', [AppsEquipeController::class, 'almoxPedido'])->whereNumber('id');
                 Route::get('almox/pedidos/{id}/qr', [AppsEquipeController::class, 'almoxQr'])->whereNumber('id');

@@ -75,7 +75,8 @@ final class AppsApiFacade
         // Sem path de filesystem nem detalhes de deploy (privacidade / superfície de ataque)
         return [
             'integracao' => 'i-diario',
-            'disponivel' => $existe,
+            'disponivel' => $existe && \App\Services\iDiarioService::hasIdiarioConfigurations(),
+            'configurado' => \App\Services\iDiarioService::hasIdiarioConfigurations(),
             'conectado_via' => 'API i-Educar + sync',
         ];
     }

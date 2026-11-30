@@ -2,7 +2,7 @@
 
 namespace iEducar\Packages\BuritiAppsApi\Http\Controllers;
 
-use iEducar\Packages\BuritiAppsApi\Services\AppsApiFacade;
+use iEducar\Packages\BuritiAppsApi\Services\ConsultasModuloApp;
 use iEducar\Packages\BuritiAppsApi\Services\FamiliaConsultaService;
 use iEducar\Packages\BuritiAppsApi\Services\MobileExtrasService;
 use Illuminate\Http\JsonResponse;
@@ -10,36 +10,21 @@ use Illuminate\Http\Request;
 
 class AppsFamiliaController
 {
-    public function cardapio(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function cardapio(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
         $data = (string) $request->query('data', date('Y-m-d'));
-        $filhos = $svc->filhos($request->user());
 
-        return response()->json($api->cardapioDemo($data) + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->cardapio($request->user(), $data));
     }
 
-    public function transporte(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function transporte(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
-        // Escopo família: resumo geral + filhos vinculados (não vaza matrículas de outros)
-        $filhos = $svc->filhos($request->user());
-
-        return response()->json($api->transporteResumo() + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->transporte($request->user()));
     }
 
-    public function fila(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function fila(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
-        $filhos = $svc->filhos($request->user());
-
-        return response()->json($api->filaResumo() + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->fila($request->user()));
     }
 
     public function filhos(Request $request, FamiliaConsultaService $svc): JsonResponse
@@ -71,34 +56,19 @@ class AppsFamiliaController
         return response()->json($result, $status === 403 ? 403 : 200);
     }
 
-    public function uniforme(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function uniforme(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
-        $filhos = $svc->filhos($request->user());
-
-        return response()->json($api->uniformeResumo() + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->uniforme($request->user()));
     }
 
-    public function atendimentos(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function atendimentos(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
-        $filhos = $svc->filhos($request->user());
-
-        return response()->json($api->atendimentosResumo() + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->atendimentos($request->user()));
     }
 
-    public function biblioteca(Request $request, AppsApiFacade $api, FamiliaConsultaService $svc): JsonResponse
+    public function biblioteca(Request $request, ConsultasModuloApp $consultas): JsonResponse
     {
-        $filhos = $svc->filhos($request->user());
-
-        return response()->json($api->bibliotecaResumo() + [
-            'escopo' => 'familia',
-            'alunos_vinculados' => array_map(static fn (array $f): int => (int) $f['aluno_id'], $filhos),
-        ]);
+        return response()->json(['escopo' => 'familia'] + $consultas->bibliotecaFamilia($request->user()));
     }
 
     public function reunioes(Request $request, MobileExtrasService $extras): JsonResponse

@@ -27,12 +27,29 @@ class AppsEquipeController
         ]);
     }
 
+    public function almoxFormularioCarrinho(Request $request, EquipeOperacaoService $svc): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user instanceof \App\User) {
+            return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
+        }
+        $out = $svc->almoxFormularioCarrinho($user);
+        if (empty($out['ok'])) {
+            return $this->jsonOperacao($out);
+        }
+
+        return response()->json([
+            'escopo' => 'equipe',
+            'data' => $out['data'],
+        ]);
+    }
+
     public function almoxAbrir(Request $request, EquipeOperacaoService $svc): JsonResponse
     {
         $data = $request->validate([
-            'escola' => 'required|string|min:2|max:180',
-            'setor' => 'nullable|string|max:120',
-            'solicitante' => 'nullable|string|max:180',
+            'escola' => 'required|string|max:180',
+            'setor' => 'required|string|max:120',
+            'solicitante_id' => 'nullable|integer|min:1',
         ]);
         $userId = $request->user()?->getKey();
         if (! $userId) {
@@ -41,8 +58,8 @@ class AppsEquipeController
         $out = $svc->almoxAbrirCarrinho(
             (int) $userId,
             (string) $data['escola'],
-            isset($data['setor']) ? (string) $data['setor'] : null,
-            isset($data['solicitante']) ? (string) $data['solicitante'] : null,
+            (string) $data['setor'],
+            isset($data['solicitante_id']) ? (int) $data['solicitante_id'] : 0,
         );
 
         return $this->jsonOperacao($out, 201);
@@ -51,28 +68,43 @@ class AppsEquipeController
     public function almoxAdicionarItem(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
     {
         $data = $request->validate([
-            'titulo' => 'required|string|min:1|max:180',
+            'modo' => 'nullable|string|in:catalogo,fora_catalogo',
+            'titulo' => 'nullable|string|max:180',
+            'item' => 'nullable|string|max:180',
             'quantidade' => 'nullable|integer|min:1|max:9999',
             'sku' => 'nullable|string|max:64',
         ]);
+        $item = trim((string) ($data['item'] ?? $data['sku'] ?? $data['titulo'] ?? ''));
+        if ($item === '' && trim((string) ($data['titulo'] ?? '')) === '') {
+            return response()->json([
+                'ok' => false,
+                'message' => 'Selecione um item do catálogo.',
+                'code' => 'validacao',
+            ], 422);
+        }
         $userId = $request->user()?->getKey();
         if (! $userId) {
             return response()->json(['ok' => false, 'message' => 'Não autenticado', 'code' => 'nao_autenticado'], 401);
         }
+        $modo = (string) ($data['modo'] ?? 'catalogo');
+        $sku = isset($data['sku'])
+            ? (string) $data['sku']
+            : ($modo === 'catalogo' ? $item : null);
         $out = $svc->almoxAdicionarItem(
             $id,
             (int) $userId,
-            (string) $data['titulo'],
+            (string) ($data['titulo'] ?? $item),
             isset($data['quantidade']) ? (int) $data['quantidade'] : 1,
-            isset($data['sku']) ? (string) $data['sku'] : null,
+            $sku,
+            $modo,
         );
 
         return $this->jsonOperacao($out);
     }
 
-    public function almoxPedido(int $id, EquipeOperacaoService $svc): JsonResponse
+    public function almoxPedido(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
     {
-        $pedido = $svc->almoxPedido($id);
+        $pedido = $svc->almoxPedido($id, $request->user());
         if ($pedido === null) {
             return response()->json(['message' => 'Pedido não encontrado', 'code' => 'not_found'], 404);
         }
@@ -80,24 +112,18 @@ class AppsEquipeController
         return response()->json(['escopo' => 'equipe', 'data' => $pedido]);
     }
 
-    public function almoxQr(int $id, EquipeOperacaoService $svc): JsonResponse
+    public function almoxQr(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
     {
-        $out = $svc->almoxQr($id);
-        if (empty($out['ok'])) {
-            return response()->json($out + ['code' => 'almox_qr_erro'], 422);
-        }
+        $userId = $request->user()?->getKey();
 
-        return response()->json(['escopo' => 'equipe'] + $out);
+        return $this->jsonOperacao($svc->almoxQr($id, $userId ? (int) $userId : null));
     }
 
-    public function almoxEtiquetas(int $id, EquipeOperacaoService $svc): JsonResponse
+    public function almoxEtiquetas(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
     {
-        $out = $svc->almoxEtiquetas($id);
-        if (empty($out['ok'])) {
-            return response()->json($out + ['code' => 'almox_etiquetas_erro'], 404);
-        }
+        $userId = $request->user()?->getKey();
 
-        return response()->json(['escopo' => 'equipe'] + $out);
+        return $this->jsonOperacao($svc->almoxEtiquetas($id, $userId ? (int) $userId : null));
     }
 
     public function almoxConfirmar(Request $request, EquipeOperacaoService $svc): JsonResponse
@@ -111,7 +137,7 @@ class AppsEquipeController
             $code = (string) ($out['code'] ?? 'almox_confirm_erro');
             $status = match ($code) {
                 'nao_autenticado' => 401,
-                'sem_permissao_entrega' => 403,
+                'sem_permissao_entrega', 'sem_permissao_etapa' => 403,
                 default => 422,
             };
 
@@ -124,7 +150,7 @@ class AppsEquipeController
     public function almoxAssinar(Request $request, int $id, EquipeOperacaoService $svc): JsonResponse
     {
         $data = $request->validate([
-            'etapa' => 'required|string|in:separacao,aceite,entrega,conferencia',
+            'etapa' => 'required|string|in:aceite,entrega,conferencia',
             'observacao' => 'nullable|string|max:2000',
         ]);
         $userId = $request->user()?->getKey();

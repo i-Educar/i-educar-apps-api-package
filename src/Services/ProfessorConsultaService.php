@@ -61,10 +61,22 @@ final class ProfessorConsultaService
     public function sync(array $eventos, ?int $servidorId = null): array
     {
         $aceitos = 0;
+        $efetivados = 0;
+        $pendentes = 0;
         $duplicados = 0;
         $rejeitados = 0;
         $itens = [];
         $persistencia = $this->hasSyncTable() ? 'apps_api.professor_sync_evento' : 'cache_memory';
+        $efetivacao = new EfetivacaoLancamentoDiario();
+        $uuidsDestaLeva = [];
+        foreach ($eventos as $evento) {
+            if (is_array($evento) && ! empty($evento['uuid'])) {
+                $uuidsDestaLeva[] = (string) $evento['uuid'];
+            }
+        }
+        $reprocessados = $this->reprocessarPendentes((int) $servidorId, $efetivacao, $uuidsDestaLeva);
+        $efetivados += $reprocessados['efetivados'];
+        $pendentes += $reprocessados['pendentes'];
 
         foreach ($eventos as $evento) {
             if (! is_array($evento)) {
@@ -77,6 +89,9 @@ final class ProfessorConsultaService
             $uuid = (string) ($evento['uuid'] ?? '');
             $tipo = (string) ($evento['tipo'] ?? '');
             $payload = $evento['payload'] ?? $evento;
+            if (! is_array($payload)) {
+                $payload = [];
+            }
 
             if ($uuid === '' || $tipo === '') {
                 $rejeitados++;
@@ -88,25 +103,38 @@ final class ProfessorConsultaService
             $escopo = $this->validarEscopoEscrita($tipo, $payload, $servidorId);
             if ($escopo !== null) {
                 $rejeitados++;
-                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'rejeitado', 'motivo' => $escopo];
+                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'rejeitado', 'motivo' => $escopo, 'message' => 'Turma fora do escopo do professor'];
 
                 continue;
             }
 
             $key = 'apps-api:sync:'.$uuid;
-            if ($this->syncSeen($key, $uuid)) {
+            $ja = $this->eventoExistente($key, $uuid);
+            if ($ja !== null && ($ja['status'] ?? '') === 'efetivado') {
                 $duplicados++;
-                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'duplicado'];
+                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'duplicado', 'message' => 'Já efetivado no diário.'];
 
                 continue;
             }
 
-            $this->syncRemember($key, $uuid, $tipo, $payload, $servidorId);
-            $aceitos++;
-            $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'aceito'];
+            if ($ja === null) {
+                $this->syncRemember($key, $uuid, $tipo, $payload, $servidorId);
+            }
+
+            $resultado = $efetivacao->efetivar($tipo, $payload, (int) $servidorId);
+            $this->marcarEfetivacao($uuid, $resultado['ok'], $resultado['message']);
+            if ($resultado['ok']) {
+                $efetivados++;
+                $aceitos++;
+                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'efetivado', 'message' => $resultado['message']];
+            } else {
+                $pendentes++;
+                $aceitos++;
+                $itens[] = ['uuid' => $uuid, 'tipo' => $tipo, 'status' => 'pendente', 'message' => $resultado['message']];
+            }
         }
 
-        return compact('aceitos', 'duplicados', 'rejeitados', 'itens', 'persistencia');
+        return compact('aceitos', 'efetivados', 'pendentes', 'duplicados', 'rejeitados', 'itens', 'persistencia');
     }
 
     /**
@@ -172,6 +200,102 @@ final class ProfessorConsultaService
             return Schema::hasTable('apps_api.professor_sync_evento');
         } catch (Throwable) {
             return false;
+        }
+    }
+
+    /**
+     * @param  list<string>  $ignorarUuids
+     * @return array{efetivados:int,pendentes:int}
+     */
+    private function reprocessarPendentes(int $servidorId, EfetivacaoLancamentoDiario $efetivacao, array $ignorarUuids): array
+    {
+        $efetivados = 0;
+        $pendentes = 0;
+        if ($servidorId < 1 || ! $this->hasSyncTable()) {
+            return compact('efetivados', 'pendentes');
+        }
+
+        try {
+            $rows = DB::table('apps_api.professor_sync_evento')
+                ->where('servidor_id', $servidorId)
+                ->where('status', 'aceito')
+                ->whereIn('tipo', ['chamada', 'notas'])
+                ->orderBy('id')
+                ->limit(40)
+                ->get();
+        } catch (Throwable) {
+            return compact('efetivados', 'pendentes');
+        }
+
+        foreach ($rows as $row) {
+            if (in_array((string) $row->uuid, $ignorarUuids, true)) {
+                continue;
+            }
+            $payload = json_decode((string) $row->payload, true);
+            if (! is_array($payload)) {
+                continue;
+            }
+            $resultado = $efetivacao->efetivar((string) $row->tipo, $payload, $servidorId);
+            $this->marcarEfetivacao((string) $row->uuid, $resultado['ok'], $resultado['message']);
+            if ($resultado['ok']) {
+                $efetivados++;
+            } else {
+                $pendentes++;
+            }
+        }
+
+        return compact('efetivados', 'pendentes');
+    }
+
+    /**
+     * @return array{status:string}|null
+     */
+    private function eventoExistente(string $key, string $uuid): ?array
+    {
+        if ($this->hasSyncTable()) {
+            try {
+                $row = DB::table('apps_api.professor_sync_evento')->where('uuid', $uuid)->first();
+                if ($row !== null) {
+                    return ['status' => (string) $row->status];
+                }
+            } catch (Throwable) {
+                //
+            }
+        }
+
+        if (isset(self::$syncMemory[$key]) || $this->cacheTem($key)) {
+            return ['status' => 'aceito'];
+        }
+
+        return null;
+    }
+
+    private function cacheTem(string $key): bool
+    {
+        try {
+            return Cache::has($key);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    private function marcarEfetivacao(string $uuid, bool $ok, string $mensagem): void
+    {
+        if (! $this->hasSyncTable()) {
+            return;
+        }
+
+        try {
+            $dados = [
+                'status' => $ok ? 'efetivado' : 'aceito',
+                'processed_at' => $ok ? now() : null,
+            ];
+            if (Schema::hasColumn('apps_api.professor_sync_evento', 'erro')) {
+                $dados['erro'] = $ok ? null : mb_substr($mensagem, 0, 2000);
+            }
+            DB::table('apps_api.professor_sync_evento')->where('uuid', $uuid)->update($dados);
+        } catch (Throwable) {
+            //
         }
     }
 
