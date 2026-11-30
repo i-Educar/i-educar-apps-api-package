@@ -45,6 +45,7 @@ class AppsAuthController
                 'ecossistema' => $resumo['ecossistema'],
                 'codinome' => $resumo['codinome'],
                 'ieducar' => $resumo['ieducar'],
+                'idiario' => $resumo['idiario'] ?? null,
                 'php' => $resumo['php'],
                 'laravel' => $resumo['laravel'],
                 'postgresql' => $resumo['postgresql'],
