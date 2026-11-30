@@ -296,6 +296,29 @@ final class EquipeOperacaoService
     }
 
     /** @return list<array<string, mixed>> */
+    public function bibliotecaAcervo(int $limite = 200): array
+    {
+        $tabela = $this->bibliotecaTabela();
+        if ($tabela === null) {
+            return [];
+        }
+        $out = [];
+        foreach (DB::table($tabela)->where('tipo', 'acervo')->orderBy('titulo')->limit($limite)->get() as $row) {
+            $p = is_string($row->payload ?? null) ? (json_decode((string) $row->payload, true) ?: []) : (array) ($row->payload ?? []);
+            $exemplares = max(0, (int) ($p['exemplares'] ?? 0));
+            $ativos = $this->contarEmprestimosAtivosObra($tabela, (int) $row->id);
+            $out[] = [
+                'id' => (int) $row->id,
+                'titulo' => (string) ($p['titulo'] ?? $row->titulo ?? 'Obra'),
+                'autor' => (string) ($p['autor'] ?? $row->meta ?? ''),
+                'disponiveis' => max(0, $exemplares - $ativos),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** @return list<array<string, mixed>> */
     public function bibliotecaEmprestimos(int $limite = 80): array
     {
         $tabela = null;

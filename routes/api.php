@@ -88,6 +88,7 @@ Route::prefix('api/apps/v1')->group(function (): void {
                 Route::post('almox/pedidos/{id}/separado', [AppsEquipeController::class, 'almoxMarcarSeparado'])->whereNumber('id');
                 Route::post('almox/pedidos/{id}/em-transito', [AppsEquipeController::class, 'almoxMarcarEmTransito'])->whereNumber('id');
                 Route::get('almox/saldos', [AppsEquipeController::class, 'almoxSaldos']);
+                Route::get('biblioteca/acervo', [AppsEquipeController::class, 'bibliotecaAcervo']);
                 Route::get('biblioteca/emprestimos', [AppsEquipeController::class, 'bibliotecaEmprestimos']);
                 Route::post('biblioteca/emprestimos', [AppsEquipeController::class, 'bibliotecaEmprestar']);
                 Route::post('biblioteca/emprestimos/{id}/devolver', [AppsEquipeController::class, 'bibliotecaDevolver'])->whereNumber('id');

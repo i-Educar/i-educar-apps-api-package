@@ -188,6 +188,17 @@ class AppsEquipeController
         ]);
     }
 
+    public function bibliotecaAcervo(EquipeOperacaoService $svc): JsonResponse
+    {
+        $data = $svc->bibliotecaAcervo();
+
+        return response()->json([
+            'escopo' => 'equipe',
+            'data' => $data,
+            'meta' => ['total' => count($data)],
+        ]);
+    }
+
     public function bibliotecaEmprestimos(EquipeOperacaoService $svc): JsonResponse
     {
         $data = $svc->bibliotecaEmprestimos();
